@@ -1,12 +1,13 @@
 ---
 # skills-15ej
 title: 'shawarma-companion: the row button''s openOn call is not handled if $.ui.open throws before returning'
-status: todo
+status: in-progress
 type: bug
+priority: normal
 tags:
     - shawarma
 created_at: 2026-11-23T15:45:27Z
-updated_at: 2026-11-23T15:45:27Z
+updated_at: 2026-12-03T08:11:50Z
 ---
 
 Found by the skills-ob78 plan (attack line A4, finding S5; default D2: a new ticket, not folded into that tests-only change).
