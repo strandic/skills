@@ -76,3 +76,9 @@ Rulings Q3 B, Q4 A and D1–D6 A (owner: "Go with reco"; `decisions.md`). Re-spi
 - R2 `R2 titles 6 rows 30/30 differ 0`; R3 `R3 rows 968000/968000 bad 0` (base `bad 173637`, mutant m1 `bad 9489`); 16 mutants each killed; `mayJoin` misses 0 of 2,565 joins.
 
 unruled: none
+
+## PR
+
+PR 22 open: https://github.com/strandic/skills/pull/22 (companion 0.3.7, marketplace entry with it). Gate on head c1f7331: suite `344 pass` / `0 fail` (base 7e3550b `327 pass` / `0 fail`); `R2 titles 12 rows 60/60 differ 0`; `R3 rows 968000/968000 bad 0`; validate and tsc clean; check_pr `PASS`. Live draw NOT RUN (DRY-RUN ON STAND-IN).
+Tickets filed from defaults: skills-e41h (glue after a prepended mark, W3-D1), skills-nf10 (clusters counted short, W3-D2).
+unruled: W3-D1, W3-D2, W3-D3, W3-D4, W3-D5, W4-D1, W4-D2
