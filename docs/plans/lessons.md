@@ -59,3 +59,9 @@ Appended at each run's cleanup; read at plan step 1 (lessons since the last retr
 ## skills-zugg (2026-12-03, PR #21)
 
 - **Check the ticket's stated impact against the tool that reads the file.** The ticket said marketplace users might not be offered companion 0.3.x. `claude plugin validate .` showed that `plugin.json`'s version wins at install, so users already got 0.3.6; the real cost was a red test and a warning. Before writing the worst case, run the consumer's own validator or read its precedence rule.
+
+## skills-1tr4 (2026-12-03, PR #22)
+
+- **Set a timing ratio's bound from readings taken with every core busy.** W14 compares `clean`'s time at two input sizes. Its bound moved from 8 to 12 to 64 over three review rounds, because each bound came from idle readings and the next lane read correct code above it under load. Before writing such a bound, read correct code idle and with every core busy, and a quadratic mutant both ways; put the bound between the two and write the readings in the test's comment.
+- **Check that a "quadratic" mutant really is quadratic before you count its kill.** In the plugin runtime `String.slice` costs O(1), so a mutant that sliced the text once per character read like linear code. Build such a mutant with an explicit inner loop over the characters, and read its time ratio before calling it a kill.
+- **Write a limit in the unit the code counts.** The changelog said "about the first 1,000 characters" and "8 cells"; the code counts 1,024 UTF-16 units (93 family emoji, not 1,000) and the marker for a code point above U+FFFF is 9 cells. Both took a review round to fix. State a limit in the code's unit, or run one probe at the edge (emoji, a code point above U+FFFF) before writing it in plain words.

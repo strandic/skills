@@ -1,12 +1,13 @@
 ---
 # skills-1tr4
 title: 'shawarma-companion: row width counts characters, not screen cells'
-status: in-progress
+status: completed
 type: bug
+priority: normal
 tags:
     - shawarma
 created_at: 2026-10-29T16:45:44Z
-updated_at: 2026-10-29T16:45:44Z
+updated_at: 2026-12-03T08:04:39Z
 ---
 
 The row in mods/shawarma-companion is cut to bodyColumns by string length (rowText in hooks/model.ts). A CJK or emoji title takes two cells per character, so the row wraps past the window. Found by the adversarial lane in skills-pi0y review round 1 (F5). Worst case: a wrapped row; no false text.
@@ -82,3 +83,5 @@ unruled: none
 PR 22 open: https://github.com/strandic/skills/pull/22 (companion 0.3.7, marketplace entry with it). Gate on head c1f7331: suite `344 pass` / `0 fail` (base 7e3550b `327 pass` / `0 fail`); `R2 titles 12 rows 60/60 differ 0`; `R3 rows 968000/968000 bad 0`; validate and tsc clean; check_pr `PASS`. Live draw NOT RUN (DRY-RUN ON STAND-IN).
 Tickets filed from defaults: skills-e41h (glue after a prepended mark, W3-D1), skills-nf10 (clusters counted short, W3-D2).
 unruled: W3-D1, W3-D2, W3-D3, W3-D4, W3-D5, W4-D1, W4-D2
+
+Merged as c1a3630 (PR 22, companion 0.3.7). Post-merge `check_pr.py … --merged c1a3630` → `PASS`. Lessons in docs/plans/lessons.md. After merge, the owner reinstalls the mod.
