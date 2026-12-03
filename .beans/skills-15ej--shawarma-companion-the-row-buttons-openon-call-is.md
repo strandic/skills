@@ -1,13 +1,13 @@
 ---
 # skills-15ej
 title: 'shawarma-companion: the row button''s openOn call is not handled if $.ui.open throws before returning'
-status: in-progress
+status: completed
 type: bug
 priority: normal
 tags:
     - shawarma
 created_at: 2026-11-23T15:45:27Z
-updated_at: 2026-12-03T08:11:50Z
+updated_at: 2026-12-03T15:24:50Z
 ---
 
 Found by the skills-ob78 plan (attack line A4, finding S5; default D2: a new ticket, not folded into that tests-only change).
@@ -68,3 +68,5 @@ unruled: Q1 export `openOn` for the red test — default yes
 PR: https://github.com/strandic/skills/pull/23 (squash), branch `skills-15ej-openon-try`, head `a4d700f`, mod 0.3.8. Kit suite base `344 pass` / `0 fail`, head `345 pass` / `0 fail`; red at the tests commit `30c6f63`: `Received: { rejected: "Error: sync throw" }`; node suite `fail 0` on both; validate passes; `check_pr.py … --base origin/main` → PASS.
 
 Default standing (strike it to rule): Q1 `openOn` exported for the red test.
+
+Merged as b2ac905 (PR 23, companion 0.3.8). Post-merge `check_pr.py … --merged b2ac905 --base c1a3630 --tests-commit 30c6f63` → `PASS`. Lessons in docs/plans/lessons.md. After merge, the owner reinstalls the mod.
