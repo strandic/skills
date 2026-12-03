@@ -62,3 +62,9 @@ test('openOn: a $.ui.open that throws before it returns answers isOpen false, ne
 Question (one line): is exporting `openOn` from `register.tsx` for the test acceptable? Default: yes.
 
 unruled: Q1 export `openOn` for the red test — default yes
+
+## Run (2026-12-03): PR 23 open
+
+PR: https://github.com/strandic/skills/pull/23 (squash), branch `skills-15ej-openon-try`, head `a4d700f`, mod 0.3.8. Kit suite base `344 pass` / `0 fail`, head `345 pass` / `0 fail`; red at the tests commit `30c6f63`: `Received: { rejected: "Error: sync throw" }`; node suite `fail 0` on both; validate passes; `check_pr.py … --base origin/main` → PASS.
+
+Default standing (strike it to rule): Q1 `openOn` exported for the red test.
