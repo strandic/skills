@@ -197,10 +197,10 @@ let swapping = 0
 let keep: { from: string; to: string } | null = null
 
 /**
- * skills-zthu W3-R1 to W3-R5: the id the latest refresh, skill call or swap read. A refresh that
- * read another one sets no ticket and records no restore. Ordered by when the read answered, not by
- * when the refresh started. A refresh's or the swap hook's read that answers while a swap is under
- * way does not count; a skill call's does.
+ * skills-zthu W3-R1 to W3-R6: the id the latest refresh, 15-second check, skill call or swap read.
+ * A refresh that read another one sets no ticket and records no restore. Ordered by when the read
+ * answered, not by when the refresh started. A refresh's, the check's or the swap hook's read that
+ * answers while another swap is under way does not count; a skill call's does.
  */
 let seen: string | null = null
 
