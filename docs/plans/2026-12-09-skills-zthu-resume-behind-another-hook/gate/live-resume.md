@@ -20,7 +20,10 @@ The skills-zthu live gate. It runs the resume scenario in a real interactive Cla
 
 ## Output
 
-One line per step: `step <n>-<name> expected=<ticket> got=<ticket or none> PASS|FAIL`, then the two session ids and the scratch folder, then `graded <passes>/4`.
+Outside herdr (`HERDR_WORKSPACE_ID` unset), or when herdr makes no tab, it prints `cannot run: …` and `graded 0/4` and exits 2.
+
+
+Each step reads the band for up to 10 seconds, until it shows the expected ticket: the band can redraw a moment after `/clear`. One line per step: `step <n>-<name> expected=<ticket> got=<ticket or none> PASS|FAIL`, then the two session ids and the scratch folder, then `graded <passes>/4`.
 
 ## Cost
 
