@@ -3461,6 +3461,179 @@ describe('skills-4zmj: the session shows its own ticket', () => {
       expect(tickets(store)).toEqual({ 'ticket:X': 'gone-1' })
     })
 
+    // Run review round 1 (reports/3a/report.md, reports/3b/report.md): the lanes' reproductions.
+    const settled = () => new Promise(r => setTimeout(r, 2))
+    const until = async (cond: () => boolean) => { for (let i = 0; i < 300 && !cond(); i++) await settled(); return cond() }
+    const gated = (key: string) => {
+      let release!: () => void
+      let entered!: () => void
+      const gate = new Promise<void>(r => { release = r })
+      const reached = new Promise<void>(r => { entered = r })
+      let isOn = true
+      const hold = { 'store.get': async (e: any) => { if (isOn && e.key === key && e.isVersioned !== true) { isOn = false; entered(); await gate } return undefined } }
+      return { hold, release: () => release(), reached }
+    }
+
+    test('Z18 lane 3b B1: a refresh that read Y, held in its store read while a refresh under X runs, stores nothing under Y', { options: HIDE }, async ($, on) => {
+      const store = new Map<string, unknown>([['ticket:X', { ticket: 'main-1', at: STARTED }], ['ticket:Y', { ticket: 'wt-1', at: STARTED }]])
+      let id = 'Y'
+      const g = gated('ticket:Y')
+      world(on, four(), ROOT, [], new Set(), { store, id: () => id, hold: g.hold } as any)
+      const first = bash($, 'true')
+      await g.reached
+      id = 'X'
+      await bash($, 'true')
+      g.release()
+      await first
+      expect(tickets(store)).toEqual({ 'ticket:X': 'main-1', 'ticket:Y': 'wt-1' })
+    })
+
+    test('Z19 lane 3b B2: a refresh that read Y, held while a refresh under X runs, does not draw Y\'s ticket under X', { options: HIDE }, async ($, on) => {
+      const store = new Map<string, unknown>([['ticket:Y', { ticket: 'wt-1', at: STARTED }]])
+      let id = 'Y'
+      const g = gated('ticket:Y')
+      world(on, four(), ROOT, [], new Set(), { store, id: () => id, hold: g.hold } as any)
+      const first = bash($, 'true')
+      await g.reached
+      id = 'X'
+      await bash($, 'true')
+      const between = await rows($)
+      g.release()
+      await first
+      const after = await rows($)
+      await bash($, 'true')
+      const healed = await rows($)
+      expect({ between, after, healed, store: tickets(store) }).toEqual({ between: [], after: [], healed: [], store: { 'ticket:Y': 'wt-1' } })
+    })
+
+    for (const order of ['A-then-B', 'B-then-A'] as const) {
+      test(`Z20 lane 3a B2 ${order}: two refreshes around an id change, the first held in its restore: Y keeps its saved ticket`, { options: HIDE }, async ($, on) => {
+        const store = new Map<string, unknown>([['ticket:X', { ticket: 'main-1', at: STARTED }], ['ticket:Y', { ticket: 'wt-1', at: STARTED }]])
+        let id = 'Y'
+        let relA: () => void = () => undefined
+        let relB: () => void = () => undefined
+        const gA = new Promise<void>(r => { relA = r })
+        const gB = new Promise<void>(r => { relB = r })
+        let heldA = false
+        let heldB = false
+        let armB = false
+        world(on, four(), ROOT, [], new Set(), { store, id: () => id, hold: {
+          'store.get': async (e: any) => { if (!heldA && e.key === 'ticket:Y' && e.isVersioned !== true) { heldA = true; await gA } return undefined },
+          'store.keys': async () => { if (armB && !heldB) { heldB = true; await gB } return undefined },
+        } } as any)
+        const pA = bash($, 'true')
+        expect(await until(() => heldA)).toBe(true)
+        id = 'X'
+        armB = true
+        const pB = bash($, 'true')
+        expect(await until(() => heldB)).toBe(true)
+        if (order === 'A-then-B') { relA(); await pA; relB(); await pB } else { relB(); await pB; relA(); await pA }
+        await bash($, 'true')
+        expect(tickets(store)).toEqual({ 'ticket:X': 'main-1', 'ticket:Y': 'wt-1' })
+        expect(await rows($)).toEqual(['main-1 · trivial'])
+      })
+    }
+
+    test('Z21 lane 3b K3: a /clear mark Y to K, then a resume to Z, back to Y, then K: K keeps its own saved ticket', { options: HIDE }, async ($, on) => {
+      const store = new Map<string, unknown>([['ticket:K', { ticket: 'k1', at: STARTED }]])
+      let id = 'Y'
+      world(on, four(), ROOT, [], new Set(), { store, id: () => id })
+      on('classic.SessionStart', () => ({}) as any)
+      await skill($, 'run wt-1')
+      await bash($, 'true')
+      await $.classic.SessionStart({ source: 'clear', session_id: 'K' } as any)
+      id = 'Z'
+      await bash($, 'true')
+      await bash($, 'true')
+      id = 'Y'
+      await bash($, 'true')
+      id = 'K'
+      await bash($, 'true')
+      expect({ rows: await rows($), store: tickets(store) }).toEqual({ rows: ['other tree: k1 · trivial'], store: { 'ticket:K': 'k1', 'ticket:Y': 'wt-1' } })
+    })
+
+    for (const isNewSkill of [false, true]) {
+      test(`Z22 lane 3a B4: a /clear mark Y to K, the id back to Y before any update under K, then K (a skill in Y: ${isNewSkill}): K keeps its own saved ticket`, { options: HIDE }, async ($, on) => {
+        const store = new Map<string, unknown>([['ticket:K', { ticket: 'k1', at: STARTED }]])
+        let id = 'Y'
+        world(on, four(), ROOT, [], new Set(), { store, id: () => id })
+        on('classic.SessionStart', () => ({}) as any)
+        await skill($, 'run wt-1')
+        await bash($, 'true')
+        await $.classic.SessionStart({ source: 'clear', session_id: 'K' } as any)
+        await bash($, 'true')
+        if (isNewSkill) {
+          await skill($, 'run new-2')
+          await bash($, 'true')
+        }
+        id = 'K'
+        await bash($, 'true')
+        expect(tickets(store)['ticket:K']).toBe('k1')
+      })
+    }
+
+    test('Z23 lane 3b K5: a resume whose store read fails, then back to X: X\'s saved ticket is read in again', { options: HIDE }, async ($, on) => {
+      const store = new Map<string, unknown>([['ticket:X', { ticket: 'main-1', at: STARTED }]])
+      let id = 'X'
+      const fail = new Set<string>()
+      world(on, four(), ROOT, [], fail, { store, id: () => id })
+      await bash($, 'true')
+      const first = await rows($)
+      id = 'Y'
+      fail.add('store')
+      await bash($, 'true')
+      fail.delete('store')
+      id = 'X'
+      await bash($, 'true')
+      expect({ first, back: await rows($), store: tickets(store) }).toEqual({ first: ['main-1 · trivial'], back: ['main-1 · trivial'], store: { 'ticket:X': 'main-1' } })
+    })
+
+    test('Z24 D2: one refresh read Y, then a skill call whose id read fails, then the id changes to X: X keeps its own saved ticket', { options: HIDE }, async ($, on) => {
+      const store = new Map<string, unknown>([['ticket:X', { ticket: 'main-1', at: STARTED }]])
+      let id = 'Y'
+      const fail = new Set<string>()
+      world(on, four(), ROOT, [], fail, { store, id: () => id })
+      await bash($, 'true')
+      fail.add('id')
+      await skill($, 'run wt-1')
+      await bash($, 'true')
+      fail.delete('id')
+      id = 'X'
+      await bash($, 'true')
+      expect({ rows: await rows($), store: tickets(store) }).toEqual({ rows: ['main-1 · trivial'], store: { 'ticket:X': 'main-1' } })
+    })
+
+    test('Z25 lane 3a B1: a skill call that lands while the resume writes session state: the state keeps the skill\'s ticket', { options: HIDE }, async ($, on) => {
+      const store = new Map<string, unknown>([['ticket:X', { ticket: 'main-1', at: STARTED }]])
+      let id = 'Y'
+      world(on, four(), ROOT, [], new Set(), { store, id: () => id })
+      let release: () => void = () => undefined
+      const gate = new Promise<void>(r => { release = r })
+      let isArmed = false
+      let isHeld = false
+      let landed: unknown = 'none'
+      on('state.set', (async (_$: any, e: any, next: any) => {
+        if (isArmed && !isHeld && e.key === 'own' && e.value?.ticket === null && e.value?.for === null) {
+          isHeld = true
+          await gate
+        }
+        const out = await next(e)
+        if (e.key === 'own' && ((out as any)?.value?.isSet ?? (out as any)?.isSet) === true) landed = e.value
+        return out
+      }) as any)
+      await skill($, 'run wt-1')
+      await bash($, 'true')
+      id = 'X'
+      isArmed = true
+      const p1 = bash($, 'true')
+      expect(await until(() => isHeld)).toBe(true)
+      await typed($, 'plan new-2')
+      release()
+      await p1
+      await bash($, 'true')
+      expect(landed).toEqual({ ticket: 'new-2', isArmed: false, for: 'X' })
+    })
+
     test('Z9 isResumeSwap and boundOf over the shapes the docs and the engine give', () => {
       // d.ts SessionLoadInput: `{ id }` resumes, `{ messages: [] }` clears, `{ messages }` branches, both rewind; no id, a new session.
       expect(model.isResumeSwap({ id: 'X' })).toBe(true)
