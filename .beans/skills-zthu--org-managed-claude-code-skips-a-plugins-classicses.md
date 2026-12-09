@@ -1,7 +1,7 @@
 ---
 # skills-zthu
 title: 'shawarma-companion: classic.SessionStart hook skipped in the work session, another plugin stops the event first'
-status: in-progress
+status: completed
 type: bug
 priority: normal
 created_at: 2026-12-09T11:39:02Z
@@ -88,3 +88,7 @@ Branch `fix/zthu-resume-unannounced`. Tests `fe3ed78` (the 12 predicted reds, ea
 ## Run (2026-12-09): review rounds 2 to 7, gate next
 
 Review rounds 2 to 7 ran a fresh fix-review lane on each round's commits (reports in `reports/fix1` to `reports/fix6`, grading in `reports/run/round-2.md` to `round-7.md`). The owner ruled each round from 3 on (W3-R2 to W3-R6, option A each). Code changes: a stale refresh records no restore (W3-6), a skill call's id read counts (W3-7), the swap hook's id read counts (W3-8). The rounds after that changed the README and comments only, naming which id reads count while a session swap is under way. Tests added: Z26 to Z31. Final suite before the gate: `422 pass` / `0 fail`, validate passes, node `681 / 0 fail`. Round 7 found no false claim; its one finding is ticketed as skills-g5g8 (a marker written during a session swap is never taken), a DEFAULT at the gate stop (W4-D1). Out-of-order id reads (a read that answers late with an old id) are accepted under the stated "last read" rule (W3-R3). Version 0.4.1, next after main's 0.4.0 (D7). New tickets from the run: skills-5yzm, skills-ho48, skills-g5g8.
+
+## Merged (2026-12-09)
+
+PR #26 (https://github.com/strandic/skills/pull/26), squash `cf91c5b`. Post-merge check_pr from the worktree with `--merged cf91c5b --base origin/main --tests-commit fe3ed78`: PASS (P6 NOT RUN: no Python tests). Follow-ups: skills-5yzm, skills-ho48, skills-g5g8, skills-sfdg.
