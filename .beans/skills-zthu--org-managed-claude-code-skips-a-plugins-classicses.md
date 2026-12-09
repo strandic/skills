@@ -5,7 +5,7 @@ status: todo
 type: bug
 priority: normal
 created_at: 2026-12-09T11:39:02Z
-updated_at: 2026-12-09T12:04:49Z
+updated_at: 2026-12-09T12:06:23Z
 ---
 
 In the work session (Claude Team subscription), Claude Code 2.1.340 shows:
@@ -37,3 +37,14 @@ Research (Claude Code 2.1.340, plugin-authoring `types/claude-code.d.ts`; the ad
 Error directions: a resume missed leaves the band on the previous session's ticket; a resume seen where none happened shows a ticket the session does not own. Both are wrong output; the frozen rule errs neither way.
 
 Q1 RULING (owner: "Go with reco"): A. Catch an in-process resume on `session.load`, with the new id from `next(e)`; keep `classic.SessionStart` as a fallback; both go through the one resume handler. The README says an administrator can install the mod as the organization's own to let its classic hooks run.
+
+
+## Plan paused: 2 questions (2026-12-09)
+
+Spike finding Z0 (plan step 3 (d): silently wrong results the ticket did not weigh). When the classic event never reaches the mod, an in-process `/resume` does more than leave the band stale: the next refresh stores the old session's ticket under the resumed session's id, overwriting what that session had stored. Probe on `origin/main` (`2b153c9`), worktree `.worktrees/skills-zthu-spike`: the W3-1 test with the `classic.SessionStart` line removed (store `ticket:X` = main-1; session Y runs `run wt-1`; one call; the id becomes X; one call). Command: `CLAUDE_CONFIG_DIR=$HOME/.claude-personal /Users/jonathan/.local/bin/claude plugin test mods/shawarma-companion`. Output: `Z0 rows ["other tree: wt-1 · trivial"] ticket:X {"ticket":"wt-1","at":1792152120000} ticket:Y {"ticket":"wt-1","at":1792152120000}`; suite `391 pass` / `0 fail`. X's stored main-1 is lost. Cause: `settle` (register.tsx:224-272) sees the new id, `restore` keeps the ticket already set (`isOwnSet`), and the write goes under the new id.
+
+A startup `--continue` without the classic event is not hit: no ticket is set before the id changes (read from W3-16's steps, `unexecuted` without the event).
+
+Q1's fix covers this only where `session.load` reaches the mod. Wherever it does not (the guard skipping it, a Claude Code without it), the loss remains. Hence Q2.
+
+Q3: the live readings Q1 needs (does `session.load` reach a user's mod in a Team-login session; what `e` and `next(e)` carry on `/resume`, `/clear`, `/branch`, `/rewind`; whether `$.session.id()` has switched when `next(e)` resolves) can only be taken in a session on the work login.
