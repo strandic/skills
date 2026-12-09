@@ -3687,6 +3687,44 @@ describe('skills-4zmj: the session shows its own ticket', () => {
       expect({ rows: await rows($), store: tickets(store) }).toEqual({ rows: ['main-1 · trivial'], store: { 'ticket:X': 'main-1' } })
     })
 
+    test('Z29 lane fix2 G1: the only id read that answers is the session.load hook\'s (Y, skipped swap); a skill call whose read fails; then X: the ticket is set for Y and dropped; X keeps main-1', { options: HIDE }, async ($, on) => {
+      const store = new Map<string, unknown>([['ticket:X', { ticket: 'main-1', at: STARTED }]])
+      let id = 'Y'
+      let isOpen = false
+      let isFailing = true
+      let reads = 0
+      world(on, four(), ROOT, [], new Set(), { store, id: () => id, hold: {
+        'session.id': async () => { if (isOpen) { isOpen = false; reads += 1; return undefined } if (isFailing) throw new Error('id failed'); return undefined } } } as any)
+      on('session.load', async () => ({ skip: 'kit' }) as any)
+      isOpen = true
+      await $.session.load({ id: 'Y' } as any)
+      await skill($, 'run zz-9')
+      isFailing = false
+      id = 'X'
+      await bash($, 'true')
+      expect({ reads, rows: await rows($), store: tickets(store) }).toEqual({ reads: 1, rows: ['main-1 · trivial'], store: { 'ticket:X': 'main-1' } })
+    })
+
+    // Z30 lane fix2 F-S: the held Y refresh is released while the skill call's id read answers X, k microtasks before it (k=0 pins mutant Mc, k=2 the overwrite 2de058a fixed).
+    for (const k of [0, 2]) {
+      test(`Z30 lane fix2 F-S k=${k}: a refresh that read Y held in its restore, released k microtasks before a skill call's id read answers X: Y keeps wt-1, X gets new-2`, { options: HIDE }, async ($, on) => {
+        const store = new Map<string, unknown>([['ticket:Y', { ticket: 'wt-1', at: STARTED }]])
+        let id = 'Y'
+        const g = gated('ticket:Y')
+        let isArmed = false
+        world(on, four(), ROOT, [], new Set(), { store, id: () => id, hold: { ...g.hold,
+          'session.id': async () => { if (isArmed) { isArmed = false; g.release(); for (let i = 0; i < k; i += 1) await Promise.resolve() } return undefined } } } as any)
+        const first = bash($, 'true')
+        await g.reached
+        id = 'X'
+        isArmed = true
+        await skill($, 'run new-2')
+        await first
+        await bash($, 'true')
+        expect({ rows: await rows($), store: tickets(store) }).toEqual({ rows: ['other tree: new-2 · trivial'], store: { 'ticket:X': 'new-2', 'ticket:Y': 'wt-1' } })
+      })
+    }
+
     test('Z9 isResumeSwap and boundOf over the shapes the docs and the engine give', () => {
       // d.ts SessionLoadInput: `{ id }` resumes, `{ messages: [] }` clears, `{ messages }` branches, both rewind; no id, a new session.
       expect(model.isResumeSwap({ id: 'X' })).toBe(true)
