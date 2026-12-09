@@ -197,9 +197,9 @@ let swapping = 0
 let keep: { from: string; to: string } | null = null
 
 /**
- * skills-zthu W3-R1, W3-R2: the id the latest refresh or skill call read. A refresh that read another
- * one sets no ticket and records no restore. Ordered by when the read answered, not by when the
- * refresh started.
+ * skills-zthu W3-R1, W3-R2, W3-R3: the id the latest refresh, skill call or swap read. A refresh
+ * that read another one sets no ticket and records no restore. Ordered by when the read answered,
+ * not by when the refresh started.
  */
 let seen: string | null = null
 
@@ -866,7 +866,10 @@ export const register: Register = (on, options) => {
   on('session.load', async ($, e, next) => {
     // The id answering before the swap is the one it starts from: the held ticket is brought up to it first.
     const asked = await bounded($, $.session.id()).catch(() => null)
-    if (typeof asked === 'string' && asked !== '' && swapping === 0) await follow($, asked)
+    if (typeof asked === 'string' && asked !== '' && swapping === 0) {
+      seen = asked
+      await follow($, asked)
+    }
     const from = (await ownNow($)).for ?? null
     swapping += 1
     let out: Awaited<ReturnType<typeof next>>
