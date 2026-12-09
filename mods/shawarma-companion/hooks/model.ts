@@ -44,10 +44,12 @@ export function labelOf(row: { isStale?: boolean; isEarlier: boolean; isOtherTre
 /**
  * skills-4zmj: the session's ticket, and whether a marker its own calls write may set it
  * (`isArmed`): at start, after a skill call and after a resume, until the ticket's marker is
- * listed or the session's own write is taken. Only the ticket is stored (Q3).
+ * listed or the session's own write is taken. Only the ticket is stored (Q3). skills-zthu Q4:
+ * `for` is the session id the ticket was set for, null when unknown (an id read that failed, or
+ * session state 0.4.0 wrote): it is stored only under that id.
  */
-export type Own = { ticket: string | null; isArmed: boolean }
-export const NO_OWN: Own = { ticket: null, isArmed: true }
+export type Own = { ticket: string | null; isArmed: boolean; for?: string | null }
+export const NO_OWN: Own = { ticket: null, isArmed: true, for: null }
 /** skills-4zmj Q1: which other sessions' runs the band shows. */
 export type Others = 'hidden' | 'count' | 'full'
 export const othersOf = (value: unknown): Others => (value === 'count' || value === 'full' ? value : 'hidden')
@@ -531,4 +533,22 @@ export function rowText(row: RowInput, columns: number, now: number = row.since)
   const name = `${head}${shownTitle}`
   const sep = ticket === undefined && shownTitle === '' ? '' : ' · '
   return fit(`${name}${sep}${body}${shown}${ctx}`)
+}
+
+/**
+ * skills-zthu: whether a conversation swap (`session.load`'s `e`) is a resume: it names a saved
+ * session (`id`) and sends no `messages`. `/clear` (`messages: []`), `/branch` (`messages`), a rewind
+ * (both, the running id) and a new session (neither) are not (live, 2.1.340; d.ts SessionLoadInput).
+ */
+export function isResumeSwap(e: { id?: unknown; messages?: unknown }): boolean {
+  return typeof e.id === 'string' && e.id !== '' && e.messages === undefined
+}
+
+/**
+ * skills-zthu: the id a swap bound, from what `session.load`'s `next(e)` answered: `{ id }` once
+ * bound; `{ skip }`, or anything else, binds nothing (null).
+ */
+export function boundOf(out: unknown): string | null {
+  const id = typeof out === 'object' && out !== null ? (out as { id?: unknown }).id : undefined
+  return typeof id === 'string' && id !== '' ? id : null
 }

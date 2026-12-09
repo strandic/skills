@@ -36,6 +36,6 @@ export type Snapshot = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'shawarma-companion': { rows: Snapshot[]; chosen: string | null; hidden: { markers: number; trees: number; others?: number; otherTickets?: string[] }; own: { ticket: string | null; isArmed: boolean } }
+    'shawarma-companion': { rows: Snapshot[]; chosen: string | null; hidden: { markers: number; trees: number; others?: number; otherTickets?: string[] }; own: { ticket: string | null; isArmed: boolean; for?: string | null } }
   }
 }

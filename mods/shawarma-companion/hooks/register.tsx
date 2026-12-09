@@ -4,7 +4,7 @@ import type { EngineInterface, FsEntry, Register, Timer } from 'claude-code'
 import type { Snapshot } from '../types'
 import {
   CLAIM_TTL_MS, MARKER_PREFIX, NO_OWN, changedFiles, pruneStart, clean, order, ownTree, ownKey, othersOf, parseClaimed, parseOwn, parentOf, decisionRows, parseDecisions, parseGitdir, parseMarker, parseTitle, parseWorktrees,
-  MAX_ROWS, MAX_TREES, fitsName, isInside, isStaleAt, labelOf, markerTicket, moreText, redSet, resolvePath, rowText, section, skillTicket, ticketOf, under,
+  MAX_ROWS, MAX_TREES, boundOf, fitsName, isResumeSwap, isInside, isStaleAt, labelOf, markerTicket, moreText, redSet, resolvePath, rowText, section, skillTicket, ticketOf, under,
 } from './model'
 import type { Others, Own } from './model'
 
@@ -183,32 +183,40 @@ async function setOwn($: EngineInterface, next: Own): Promise<void> {
 }
 
 /**
- * The id a `/resume` in this process is leaving: the engine raises the resume while `$.session.id`
- * still answers it (live, 2.1.337), so nothing is restored or stored under it until the id changes.
+ * skills-zthu: how many conversation swaps (`session.load`) are between their call and their answer.
+ * The id may change at any point in one, so `settle` starts no store read or write meanwhile.
  */
-let leaving: string | null = null
+let swapping = 0
 
 /**
- * Review round 1, 3a-F1; round 2, fix1-F1: a resume to `target` (the classic SessionStart's
- * `session_id`) of a session other than the one this process read in binds another session: its
- * stored ticket is read in at the first update under its id. When `$.session.id` still answers
- * another id (an in-process `/resume`, `--continue`), that id is being left. A resume of the session
- * already read in (a startup `--resume` after the first update, `/resume` of the running session)
- * changes nothing; nor does `/clear` (D5).
+ * skills-zthu Q4: a `/clear` or `/branch` from the session `from` to the new session `to`: the
+ * ticket set for `from` moves to `to` once `settle` reads `to`. Taken once; a later swap replaces it.
  */
-async function onResume($: EngineInterface, target: string): Promise<boolean> {
-  if (target === restoredFor) return false
-  const asked = await bounded($, $.session.id()).catch(() => null)
-  const now = typeof asked === 'string' && asked !== '' ? asked : null
-  leaving = now !== target ? now : null
+let keep: { from: string; to: string } | null = null
+
+/**
+ * skills-zthu Q2, Q4: the ticket held was set for another session than `id`. It moves to `id` when a
+ * `/clear` or `/branch` from that session made `id`; a ticket set for no known id is taken as
+ * `id`'s; otherwise the change is a resume: the ticket is dropped and `id`'s stored one is read in
+ * (`restore`). Every change is made before the first await, so a skill call landing after it wins.
+ */
+async function follow($: EngineInterface, id: string): Promise<void> {
+  const held = await ownNow($)
+  const was = held.for ?? null
+  if (was === id) return
+  if (was === null || (keep !== null && keep.from === was && keep.to === id)) {
+    if (was !== null) keep = null
+    if (held.ticket === null && was === null) return
+    own = { ...held, for: id }
+    await bounded($, update($, ownAtom, () => own)).catch(() => undefined)
+    return
+  }
   own = NO_OWN
-  isOwnLoaded = true
   isOwnSet = false
   skillSeq += 1
   restoredFor = null
   stored = null
   await bounded($, update($, ownAtom, () => NO_OWN)).catch(() => undefined)
-  return true
 }
 
 /**
@@ -224,8 +232,8 @@ async function onResume($: EngineInterface, target: string): Promise<boolean> {
 async function settle($: EngineInterface, found: readonly Found[], wrote: Wrote, byPath: ReadonlyMap<string, string>): Promise<Own> {
   const asked = await bounded($, $.session.id()).catch(() => null)
   const id = typeof asked === 'string' && asked !== '' ? asked : null
-  if (id !== null && id === leaving) return ownNow($)
-  if (id !== null) leaving = null
+  if (swapping > 0) return ownNow($)
+  if (id !== null) await follow($, id)
   if (id !== null && id !== restoredFor) {
     await restore($, id).then(() => { restoredFor = id }, (err: unknown) =>
       $.ui.log(`shawarma-companion: ${String(err)}`, { to: 'debug' }))
@@ -247,13 +255,14 @@ async function settle($: EngineInterface, found: readonly Found[], wrote: Wrote,
     }
     // Round 3, fix2-N1: a skill call, a resume or another write may have landed during the stat; it wins.
     if (isAlias && (wrote.seq !== skillSeq || !(await ownNow($)).isArmed)) taken = undefined
-    if (taken !== undefined) await setOwn($, { ticket: taken, isArmed: false })
+    if (taken !== undefined) await setOwn($, { ticket: taken, isArmed: false, for: id })
   }
   const mine = own
   const value = JSON.stringify(mine.ticket)
   // A session with no ticket that never had one stores nothing (as 0.3.x stored no claims for a session in no tree).
   const isBlank = mine.ticket === null && stored?.id !== id
-  if (id === null || id !== restoredFor || isBlank || (stored?.id === id && stored.value === value)) return mine
+  // skills-zthu Q4: a ticket is stored only under the session it was set for.
+  if (id === null || id !== restoredFor || mine.for !== id || isBlank || (stored?.id === id && stored.value === value)) return mine
   const at = await $.clock.now()
   const key = ownKey(id)
   // A conditional write: one given up on that lands after a newer one is refused, as the version moved.
@@ -290,7 +299,7 @@ async function restore($: EngineInterface, id: string): Promise<void> {
   const mine = parseOwn(await bounded($, $.store.get(ownKey(id))))
   const held = await ownNow($)
   // A resumed session watches again until its ticket's marker is listed (Q3: only the ticket is stored).
-  if (mine !== null && !isOwnSet && held.ticket === null) await setOwn($, { ticket: mine.ticket, isArmed: true })
+  if (mine !== null && !isOwnSet && held.ticket === null) await setOwn($, { ticket: mine.ticket, isArmed: true, for: id })
   await prune($, id, now)
 }
 
@@ -752,8 +761,11 @@ let othersMode: Others = 'hidden'
 async function onSkill($: EngineInterface, skill: unknown, args: unknown): Promise<boolean> {
   const ticket = skillTicket(skill, args)
   if (ticket === null) return false
+  // skills-zthu Q4: the ticket is set for the session answering now; unknown (null) if that read fails.
+  const asked = await bounded($, $.session.id()).catch(() => null)
+  const id = typeof asked === 'string' && asked !== '' ? asked : null
   // A name longer than a file name can be names no marker: the session waits for its own write, storing no long text.
-  await setOwn($, { ticket: fitsName(ticket) ? ticket : null, isArmed: true })
+  await setOwn($, { ticket: fitsName(ticket) ? ticket : null, isArmed: true, for: id })
   skillSeq += 1
   return true
 }
@@ -826,11 +838,39 @@ export const register: Register = (on, options) => {
     return result
   })
 
-  // Review round 1, 3a-F1: a `/resume` in a running process (classic SessionStart, source `resume`).
-  on('classic.SessionStart', async ($, e, next) => {
-    const { source, session_id: target } = e as { source?: unknown; session_id?: unknown }
-    if (source === 'resume' && typeof target === 'string' && target !== '' && await onResume($, target)) {
+  // skills-zthu Q1, Q4: a swap of this process's conversation, heard by a user's mod where the
+  // built-in guard passes the classic SessionStart over (live, 2.1.340). `settle` starts no store read
+  // or write while it runs. Once it has bound an id, a /clear or /branch from the session the ticket
+  // was set for moves the ticket there (D5); the refresh that follows reads any other change as a
+  // resume (`follow`).
+  on('session.load', async ($, e, next) => {
+    // The id answering before the swap is the one it starts from: the held ticket is brought up to it first.
+    const asked = await bounded($, $.session.id()).catch(() => null)
+    if (typeof asked === 'string' && asked !== '' && swapping === 0) await follow($, asked)
+    const from = (await ownNow($)).for ?? null
+    swapping += 1
+    let out: Awaited<ReturnType<typeof next>>
+    try {
+      out = await next(e)
+    } finally {
+      swapping -= 1
+    }
+    const to = boundOf(out)
+    if (to !== null) {
+      if (!isResumeSwap(e) && from !== null && from !== to) keep = { from, to }
       await refresh($, null, lister($))
+    }
+    return out
+  })
+
+  // Review round 1, 3a-F1; skills-zthu Q4: where the classic SessionStart reaches the mod, a /clear
+  // (source `clear`) or /branch (`fork`) names the new session: the ticket moves there (D5). A resume
+  // needs no mark: `follow` reads the changed id as one.
+  on('classic.SessionStart', async ($, e, next) => {
+    const { source, session_id: to } = e as { source?: unknown; session_id?: unknown }
+    if ((source === 'clear' || source === 'fork') && typeof to === 'string' && to !== '') {
+      const from = (await ownNow($)).for ?? null
+      if (from !== null && from !== to) keep = { from, to }
     }
     return next(e)
   })

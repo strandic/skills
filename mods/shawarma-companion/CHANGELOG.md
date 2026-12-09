@@ -5,7 +5,12 @@ All notable changes to the `shawarma-companion` mod. The version is the one in
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [0.4.0] - unreleased
+## [0.4.1] - unreleased
+
+### Fixed
+- Where Claude Code's built-in guard runs (managed settings, a `managed-mcp.json` file, or a `/login` to a Team or Enterprise plan), a `/resume` inside a running session saved the old session's ticket under the resumed session's id, so the resumed session lost its own. The guard does not run a user-installed mod's hooks on classic events, and the mod learned of a `/resume` only from the classic `SessionStart`. The mod now keeps, with the ticket, the id of the session it was set for, and saves the ticket only under that id. It hears the session swap itself (`session.load`). A `/clear` or `/branch` moves the ticket to the new session, as before; any other change of session id is read as a `/resume` (skills-zthu).
+
+## [0.4.0] - 2026-12-05
 
 ### Changed
 - A session shows the run of its own ticket, not every run in the worktrees it worked in. On a machine with many sessions, a session's band could fill with other sessions' runs: every session started in the main checkout showed every marker written there, and a marker another session wrote while one of this session's calls ran was shown too. The ticket is the one named by the session's last `plan <ticket>` or `run <ticket>` call to the shawarma skill, typed or through the Skill tool. When the argument names no marker, or the session never called the skill, the first marker the session's own calls write, and that the mod lists, becomes its ticket. A skill call that fails or is refused changes nothing. The ticket survives `/clear`; `--resume` and `/resume` bring back the resumed session's own (skills-4zmj).

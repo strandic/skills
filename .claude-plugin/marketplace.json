@@ -22,7 +22,7 @@
       "name": "shawarma-companion",
       "source": "./mods/shawarma-companion",
       "description": "Shows the active shawarma plans and runs above the prompt, one row each: ticket, step, decisions so far.",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "author": { "name": "Strandic" },
       "category": "workflow",
       "keywords": ["shawarma", "mod", "claude-code"]
