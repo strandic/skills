@@ -1,0 +1,1 @@
+2026-12-09 | Q1 RULING | A: catch an in-process resume on `session.load` (the new id from `next(e)`), keep `classic.SessionStart` as a fallback, both through the one resume handler; README notes that an administrator can install the mod as the organization's own | reco A; owner: "Go with reco"
