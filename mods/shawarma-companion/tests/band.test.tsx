@@ -3639,6 +3639,54 @@ describe('skills-4zmj: the session shows its own ticket', () => {
       expect(landed).toEqual({ ticket: 'new-2', isArmed: false, for: 'X' })
     })
 
+    // Fix-review lane 1 (reports/fix1/report.md): its reproductions.
+    test('Z26 lane fix1 N1: a refresh that read Y, held in its restore while a refresh under X (no ticket) runs; then back to Y: Y shows its saved ticket', { options: HIDE }, async ($, on) => {
+      const store = new Map<string, unknown>([['ticket:Y', { ticket: 'wt-1', at: STARTED }]])
+      let id = 'Y'
+      const g = gated('ticket:Y')
+      world(on, four(), ROOT, [], new Set(), { store, id: () => id, hold: g.hold } as any)
+      const first = bash($, 'true')
+      await g.reached
+      id = 'X'
+      await bash($, 'true')
+      g.release()
+      await first
+      id = 'Y'
+      await bash($, 'true')
+      const back = await rows($)
+      await bash($, 'true')
+      const again = await rows($)
+      expect({ back, again, store: tickets(store) }).toEqual({ back: ['other tree: wt-1 · trivial'], again: ['other tree: wt-1 · trivial'], store: { 'ticket:Y': 'wt-1' } })
+    })
+
+    test('Z27 lane fix1 P9: a skill call whose id read fails after a refresh read Y, its ticket listed nowhere; then the id changes to X: X keeps its saved ticket', { options: HIDE }, async ($, on) => {
+      const store = new Map<string, unknown>([['ticket:X', { ticket: 'main-1', at: STARTED }]])
+      let id = 'Y'
+      const fail = new Set<string>()
+      world(on, four(), ROOT, [], fail, { store, id: () => id })
+      await bash($, 'true')
+      fail.add('id')
+      await skill($, 'run zz-9')
+      fail.delete('id')
+      id = 'X'
+      await bash($, 'true')
+      expect({ rows: await rows($), store: tickets(store) }).toEqual({ rows: ['main-1 · trivial'], store: { 'ticket:X': 'main-1' } })
+    })
+
+    test('Z28 lane fix1 C-b2: the id read once, by a skill call; every later read fails through a second skill call; then X: X keeps its saved ticket', { options: HIDE }, async ($, on) => {
+      const store = new Map<string, unknown>([['ticket:X', { ticket: 'main-1', at: STARTED }]])
+      let id = 'Y'
+      let n = 0
+      let isLate = true
+      world(on, four(), ROOT, [], new Set(), { store, id: () => id, hold: { 'session.id': async () => { n += 1; if (n >= 2 && isLate) throw new Error('id failed'); return undefined } } } as any)
+      await skill($, 'run zz-9')
+      await skill($, 'run zz-8')
+      isLate = false
+      id = 'X'
+      await bash($, 'true')
+      expect({ rows: await rows($), store: tickets(store) }).toEqual({ rows: ['main-1 · trivial'], store: { 'ticket:X': 'main-1' } })
+    })
+
     test('Z9 isResumeSwap and boundOf over the shapes the docs and the engine give', () => {
       // d.ts SessionLoadInput: `{ id }` resumes, `{ messages: [] }` clears, `{ messages }` branches, both rewind; no id, a new session.
       expect(model.isResumeSwap({ id: 'X' })).toBe(true)
