@@ -5,7 +5,7 @@ status: in-progress
 type: bug
 priority: normal
 created_at: 2026-12-09T11:39:02Z
-updated_at: 2026-12-09T14:31:48Z
+updated_at: 2026-12-09T14:53:53Z
 ---
 
 In the work session (Claude Team subscription), Claude Code 2.1.340 shows:
@@ -79,3 +79,8 @@ unruled: D5 bound session.load path read live only — default accept
 unruled: D6 surviving mutant V3, check kept — default keep
 unruled: D7 version 0.4.1 at merge time — default accept
 unruled: D8 session.load shapes not read live — default accept
+
+
+## Run (2026-12-09): review round 1, paused for a ruling
+
+Branch `fix/zthu-resume-unannounced`. Tests `fe3ed78` (the 12 predicted reds, each with the brief's failure text), fix `de43354` (equals the sketch). Wave 2: suite `405 pass` / `0 fail` (base 390/0), validate passes, node `681 / 679 pass / 0 fail / 2 skipped` (same skips as the base). Review round 1: lanes 3a and 3b, 10 findings, graded in `reports/run/round-1.md`. The lanes found cases where one session's saved ticket is still overwritten (two overlapping refreshes; a stale /clear mark; a failed id read), and that the README's D1 and D2 sentences are false. A prototype (W3-1 to W3-5) fixes all but two narrow cases. Waiting on the owner's ruling. New ticket: skills-5yzm (corrupted session state rewrites a saved entry, pre-existing).
