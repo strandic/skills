@@ -193,6 +193,7 @@ Skill text; the marker format; the store format (`{ ticket, at }` under `ticket:
 | W3-R5 | 2026-12-09 | the owner ("Go with reco", option A) | §3 register.tsx (comments), README; §4 | no code change; README and the `seen` comment name which reads answering during a swap do not count (a refresh's, the swap hook's) and that a skill call's does; the skill-call comment points to `seen`; README says "never counted an id read"; test Z31 added | fix-review lane 4: W3-R4's sentence was false for a skill call's read and read as "started" where the code decides by the answer |
 | W3-R6 | 2026-12-09 | the owner ("Go with reco", option A) | §3 register.tsx (comment), README | no code change; the swap rule says "another" swap, names the 15-second check, and a never-counted ticket goes to the next session whose id read counts | fix-review lane 5: three literal readings of W3-R5's sentence predicted a different ticket from the code |
 | W4-D1 | 2026-12-09 | default | §2 2d | a marker written while a session swap is open is never taken (the update stands down for the swap); ticket skills-g5g8 | fix-review lane 6, W1 |
+| W4-R1 | 2026-12-09 | the owner ("Go with reco", option A) | §5 R2 settle | R2's settle reads like R1's: a FAIL is read twice more, and PASS needs two of three at `ℹ fail 0` | R2 read `ℹ tests 681 / pass 678 / fail 1` once on `a8fda8b`: the timing-ratio test `plantime.test.mjs:394` under load (about 8), in a file the branch does not touch; ticket skills-sfdg |
 
 ## Plan ending
 
