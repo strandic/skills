@@ -3725,6 +3725,34 @@ describe('skills-4zmj: the session shows its own ticket', () => {
       })
     }
 
+    test('Z31 lane fix4 K1: a skill call\'s id read that answers inside an open swap counts; then skill k1 with failed reads; then X: k1 for X', { options: HIDE }, async ($, on) => {
+      const store = new Map<string, unknown>([['ticket:X', { ticket: 'main-1', at: STARTED }]])
+      let id = 'Y'
+      let isFailing = false
+      let reads = 0
+      world(on, four(), ROOT, [], new Set(), { store, id: () => id, hold: {
+        'session.id': async () => { if (isFailing) throw new Error('id failed'); reads += 1; return undefined } } } as any)
+      let open!: () => void
+      const gate = new Promise<void>(r => { open = r })
+      let entered!: () => void
+      const reached = new Promise<void>(r => { entered = r })
+      on('session.load', async () => { entered(); await gate; return { skip: 'kit' } as any })
+      await bash($, 'true')
+      const first = $.session.load({ messages: [] } as any)
+      await reached
+      id = 'X'
+      const before = reads
+      await skill($, 'run new-2')
+      const readX = reads - before
+      open()
+      await first
+      isFailing = true
+      await skill($, 'run k1')
+      isFailing = false
+      await bash($, 'true')
+      expect({ readX, rows: await rows($), store: tickets(store) }).toEqual({ readX: 2, rows: ['other tree: k1 · trivial'], store: { 'ticket:X': 'k1' } })
+    })
+
     test('Z9 isResumeSwap and boundOf over the shapes the docs and the engine give', () => {
       // d.ts SessionLoadInput: `{ id }` resumes, `{ messages: [] }` clears, `{ messages }` branches, both rewind; no id, a new session.
       expect(model.isResumeSwap({ id: 'X' })).toBe(true)
