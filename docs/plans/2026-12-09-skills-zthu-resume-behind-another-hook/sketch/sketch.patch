@@ -24,7 +24,7 @@ index 691f184..b33b511 100644
    "author": { "name": "Strandic" },
    "types": "./types/index.d.ts",
 diff --git a/mods/shawarma-companion/CHANGELOG.md b/mods/shawarma-companion/CHANGELOG.md
-index 2c0a4a7..be945e0 100644
+index 2c0a4a7..b42b68d 100644
 --- a/mods/shawarma-companion/CHANGELOG.md
 +++ b/mods/shawarma-companion/CHANGELOG.md
 @@ -5,7 +5,12 @@ All notable changes to the `shawarma-companion` mod. The version is the one in
@@ -35,14 +35,14 @@ index 2c0a4a7..be945e0 100644
 +## [0.4.1] - unreleased
 +
 +### Fixed
-+- In a session signed in with a Team or Enterprise plan, or where an organization manages Claude Code, a `/resume` inside a running session saved the old session's ticket under the resumed session's id, so the resumed session lost its own. Claude Code's built-in guard does not run a user-installed mod's hooks on classic events, and the mod learned of a `/resume` only from the classic `SessionStart`. It now also hears the session swap (`session.load`); stores no ticket while a swap runs; and treats any session id change no event explains as a `/resume`. A `/clear` or `/branch` keeps the ticket as before (skills-zthu).
++- Where Claude Code's built-in guard runs (managed settings, a `managed-mcp.json` file, or a `/login` to a Team or Enterprise plan), a `/resume` inside a running session saved the old session's ticket under the resumed session's id, so the resumed session lost its own. The guard does not run a user-installed mod's hooks on classic events, and the mod learned of a `/resume` only from the classic `SessionStart`. The mod now keeps, with the ticket, the id of the session it was set for, and saves the ticket only under that id. It hears the session swap itself (`session.load`). A `/clear` or `/branch` moves the ticket to the new session, as before; any other change of session id is read as a `/resume` (skills-zthu).
 +
 +## [0.4.0] - 2026-12-05
  
  ### Changed
  - A session shows the run of its own ticket, not every run in the worktrees it worked in. On a machine with many sessions, a session's band could fill with other sessions' runs: every session started in the main checkout showed every marker written there, and a marker another session wrote while one of this session's calls ran was shown too. The ticket is the one named by the session's last `plan <ticket>` or `run <ticket>` call to the shawarma skill, typed or through the Skill tool. When the argument names no marker, or the session never called the skill, the first marker the session's own calls write, and that the mod lists, becomes its ticket. A skill call that fails or is refused changes nothing. The ticket survives `/clear`; `--resume` and `/resume` bring back the resumed session's own (skills-4zmj).
 diff --git a/mods/shawarma-companion/README.md b/mods/shawarma-companion/README.md
-index 0aa304f..59bf849 100644
+index 0aa304f..1887b35 100644
 --- a/mods/shawarma-companion/README.md
 +++ b/mods/shawarma-companion/README.md
 @@ -47,7 +47,7 @@ Once the mod has listed the marker of the session's ticket, or the session has t
@@ -50,27 +50,42 @@ index 0aa304f..59bf849 100644
  A marker another session writes is never taken, even when it is written while one of this session's calls runs.
  
 -The ticket survives `/clear`: the process keeps it. The mod saves it in its store, keyed by the session id, so `--resume` brings it back, and so does `/resume` inside a running session. A resumed session watches its writes again until it sees its ticket's marker: if that run has ended, the first marker it writes becomes its ticket. A skill call made before the saved entry is read wins over it. A forked session gets a new id and does not find its parent's entry. A session that never had a ticket saves nothing. Each call to the session or the store gives up after 2 seconds. A saved entry not updated for 30 days is deleted, and so is an entry version 0.3 saved once it is 30 days old. The mod looks for such entries at a session's first update that reads the session's own entry, and stops looking 2 seconds after it starts. Every 2-second limit relies on the engine's timer; if the engine never fires it, a session or store call that never answers holds the update. When the working directory cannot be read after a tool call, at a turn end or in the 15-second check, the mod forgets the one it knew and draws nothing until the working directory is read again: at the main session's next tool call or turn end, at the next 15-second check, or when a session starts. An update that cannot learn when the session started draws nothing too; so does a drawing with `context` on that cannot learn how full the context is. One update asks the session at most six things, so it waits at most 12 seconds for the session, on top of its waits for git, files and the store. The mod skips a store entry it cannot read, or that reads as unset (no value).
-+The ticket survives `/clear`: the process keeps it. The mod saves it in its store, keyed by the session id, so `--resume` brings it back, and so does `/resume` inside a running session. Where an organization manages Claude Code, or the session is signed in with a Team or Enterprise plan, Claude Code's built-in guard does not run a user-installed mod's hooks on classic events such as `SessionStart`. The mod then learns of a `/resume`, `/clear` or `/branch` from the session swap itself (`session.load`). If the session id changes and neither tells the mod why, it treats the change as a `/resume`: it shows the ticket saved for the new id, or none, and never saves the old ticket under the new id. An administrator can let the classic hooks run by installing the mod as one of the organization's own. A resumed session watches its writes again until it sees its ticket's marker: if that run has ended, the first marker it writes becomes its ticket. A skill call made before the saved entry is read wins over it. A forked session gets a new id and does not find its parent's entry. A session that never had a ticket saves nothing. Each call to the session or the store gives up after 2 seconds. A saved entry not updated for 30 days is deleted, and so is an entry version 0.3 saved once it is 30 days old. The mod looks for such entries at a session's first update that reads the session's own entry, and stops looking 2 seconds after it starts. Every 2-second limit relies on the engine's timer; if the engine never fires it, a session or store call that never answers holds the update. When the working directory cannot be read after a tool call, at a turn end or in the 15-second check, the mod forgets the one it knew and draws nothing until the working directory is read again: at the main session's next tool call or turn end, at the next 15-second check, or when a session starts. An update that cannot learn when the session started draws nothing too; so does a drawing with `context` on that cannot learn how full the context is. One update asks the session at most six things, so it waits at most 12 seconds for the session, on top of its waits for git, files and the store. The mod skips a store entry it cannot read, or that reads as unset (no value).
++The ticket survives `/clear`: the process keeps it. The mod saves it in its store, keyed by the session id, so `--resume` brings it back, and so does `/resume` inside a running session. The mod keeps, with the ticket, the id of the session it was set for, and saves the ticket only under that id. A `/clear` or `/branch` moves the ticket to the new session. Any other change of session id is read as a `/resume`: the mod shows the ticket saved for the new id, or none. The mod learns of a `/resume`, `/clear` or `/branch` from the session swap itself (`session.load`), and also from the classic `SessionStart` where it runs. Claude Code's built-in guard does not run a user-installed mod's hooks on classic events: it loads on a machine with managed settings or a `managed-mcp.json` file, and in a session signed in with `/login` to a Team or Enterprise plan. An administrator can let those hooks run by installing the mod as one of the organization's own. If the mod misses the update that follows a swap and a second swap comes before the next update, a session made by a `/clear` or `/branch` can show the ticket of the session before the first swap; no session's saved ticket is overwritten by another's. A resumed session watches its writes again until it sees its ticket's marker: if that run has ended, the first marker it writes becomes its ticket. A skill call made before the saved entry is read wins over it. A forked session gets a new id and does not find its parent's entry. A session that never had a ticket saves nothing. Each call to the session or the store gives up after 2 seconds. A saved entry not updated for 30 days is deleted, and so is an entry version 0.3 saved once it is 30 days old. The mod looks for such entries at a session's first update that reads the session's own entry, and stops looking 2 seconds after it starts. Every 2-second limit relies on the engine's timer; if the engine never fires it, a session or store call that never answers holds the update. When the working directory cannot be read after a tool call, at a turn end or in the 15-second check, the mod forgets the one it knew and draws nothing until the working directory is read again: at the main session's next tool call or turn end, at the next 15-second check, or when a session starts. An update that cannot learn when the session started draws nothing too; so does a drawing with `context` on that cannot learn how full the context is. One update asks the session at most six things, so it waits at most 12 seconds for the session, on top of its waits for git, files and the store. The mod skips a store entry it cannot read, or that reads as unset (no value).
  
  The *current* worktree is the one that holds the working directory, or else the one that holds the project root. Its rows come first. Rows from other worktrees start with `other tree: `.
  
 diff --git a/mods/shawarma-companion/hooks/model.ts b/mods/shawarma-companion/hooks/model.ts
-index d7a103f..718a892 100644
+index d7a103f..b678aa0 100644
 --- a/mods/shawarma-companion/hooks/model.ts
 +++ b/mods/shawarma-companion/hooks/model.ts
-@@ -532,3 +532,22 @@ export function rowText(row: RowInput, columns: number, now: number = row.since)
+@@ -44,10 +44,12 @@ export function labelOf(row: { isStale?: boolean; isEarlier: boolean; isOtherTre
+ /**
+  * skills-4zmj: the session's ticket, and whether a marker its own calls write may set it
+  * (`isArmed`): at start, after a skill call and after a resume, until the ticket's marker is
+- * listed or the session's own write is taken. Only the ticket is stored (Q3).
++ * listed or the session's own write is taken. Only the ticket is stored (Q3). skills-zthu Q4:
++ * `for` is the session id the ticket was set for, null when unknown (an id read that failed, or
++ * session state 0.4.0 wrote): it is stored only under that id.
+  */
+-export type Own = { ticket: string | null; isArmed: boolean }
+-export const NO_OWN: Own = { ticket: null, isArmed: true }
++export type Own = { ticket: string | null; isArmed: boolean; for?: string | null }
++export const NO_OWN: Own = { ticket: null, isArmed: true, for: null }
+ /** skills-4zmj Q1: which other sessions' runs the band shows. */
+ export type Others = 'hidden' | 'count' | 'full'
+ export const othersOf = (value: unknown): Others => (value === 'count' || value === 'full' ? value : 'hidden')
+@@ -532,3 +534,21 @@ export function rowText(row: RowInput, columns: number, now: number = row.since)
    const sep = ticket === undefined && shownTitle === '' ? '' : ' · '
    return fit(`${name}${sep}${body}${shown}${ctx}`)
  }
 +
 +/**
-+ * skills-zthu: whether a conversation swap (`session.load`'s `e`) keeps the session's ticket.
-+ * `/clear` and `/branch` send `messages` and no `id`; a rewind sends both, naming the running
-+ * session; a resume names a saved session and sends no `messages` (live, 2.1.340). So a swap
-+ * keeps the ticket exactly when it sends `messages`.
++ * skills-zthu: whether a conversation swap (`session.load`'s `e`) is a resume: it names a saved
++ * session (`id`) and sends no `messages`. `/clear` (`messages: []`), `/branch` (`messages`), a rewind
++ * (both, the running id) and a new session (neither) are not (live, 2.1.340; d.ts SessionLoadInput).
 + */
-+export function isKeptSwap(e: { id?: unknown; messages?: unknown }): boolean {
-+  return e.messages !== undefined
++export function isResumeSwap(e: { id?: unknown; messages?: unknown }): boolean {
++  return typeof e.id === 'string' && e.id !== '' && e.messages === undefined
 +}
 +
 +/**
@@ -82,7 +97,7 @@ index d7a103f..718a892 100644
 +  return typeof id === 'string' && id !== '' ? id : null
 +}
 diff --git a/mods/shawarma-companion/hooks/register.tsx b/mods/shawarma-companion/hooks/register.tsx
-index f87a004..0ac8fa5 100644
+index f87a004..8d6861b 100644
 --- a/mods/shawarma-companion/hooks/register.tsx
 +++ b/mods/shawarma-companion/hooks/register.tsx
 @@ -4,7 +4,7 @@ import type { EngineInterface, FsEntry, Register, Timer } from 'claude-code'
@@ -90,61 +105,135 @@ index f87a004..0ac8fa5 100644
  import {
    CLAIM_TTL_MS, MARKER_PREFIX, NO_OWN, changedFiles, pruneStart, clean, order, ownTree, ownKey, othersOf, parseClaimed, parseOwn, parentOf, decisionRows, parseDecisions, parseGitdir, parseMarker, parseTitle, parseWorktrees,
 -  MAX_ROWS, MAX_TREES, fitsName, isInside, isStaleAt, labelOf, markerTicket, moreText, redSet, resolvePath, rowText, section, skillTicket, ticketOf, under,
-+  MAX_ROWS, MAX_TREES, boundOf, fitsName, isKeptSwap, isInside, isStaleAt, labelOf, markerTicket, moreText, redSet, resolvePath, rowText, section, skillTicket, ticketOf, under,
++  MAX_ROWS, MAX_TREES, boundOf, fitsName, isResumeSwap, isInside, isStaleAt, labelOf, markerTicket, moreText, redSet, resolvePath, rowText, section, skillTicket, ticketOf, under,
  } from './model'
  import type { Others, Own } from './model'
  
-@@ -188,9 +188,22 @@ async function setOwn($: EngineInterface, next: Own): Promise<void> {
-  */
- let leaving: string | null = null
+@@ -183,32 +183,40 @@ async function setOwn($: EngineInterface, next: Own): Promise<void> {
+ }
  
-+/**
-+ * skills-zthu: how many conversation swaps (`session.load`) are between their call and their
-+ * answer. The id may change at any point in one, so no stored ticket is read or written meanwhile.
-+ */
-+let swapping = 0
-+
-+/**
-+ * skills-zthu: the id a `/clear` or `/branch` swapped to (`session.load` with no `id`, or the
-+ * classic SessionStart's `clear` or `fork`). The session keeps its ticket there (D5).
-+ */
-+let kept: string | null = null
-+
  /**
-  * Review round 1, 3a-F1; round 2, fix1-F1: a resume to `target` (the classic SessionStart's
+- * The id a `/resume` in this process is leaving: the engine raises the resume while `$.session.id`
+- * still answers it (live, 2.1.337), so nothing is restored or stored under it until the id changes.
++ * skills-zthu: how many conversation swaps (`session.load`) are between their call and their answer.
++ * The id may change at any point in one, so `settle` starts no store read or write meanwhile.
+  */
+-let leaving: string | null = null
++let swapping = 0
+ 
+ /**
+- * Review round 1, 3a-F1; round 2, fix1-F1: a resume to `target` (the classic SessionStart's
 - * `session_id`) of a session other than the one this process read in binds another session: its
-+ * `session_id`, or an id `settle` sees change with no event saying why: skills-zthu Q2) of a
-+ * session other than the one this process read in binds another session: its
-  * stored ticket is read in at the first update under its id. When `$.session.id` still answers
-  * another id (an in-process `/resume`, `--continue`), that id is being left. A resume of the session
-  * already read in (a startup `--resume` after the first update, `/resume` of the running session)
-@@ -224,10 +237,16 @@ async function onResume($: EngineInterface, target: string): Promise<boolean> {
+- * stored ticket is read in at the first update under its id. When `$.session.id` still answers
+- * another id (an in-process `/resume`, `--continue`), that id is being left. A resume of the session
+- * already read in (a startup `--resume` after the first update, `/resume` of the running session)
+- * changes nothing; nor does `/clear` (D5).
++ * skills-zthu Q4: a `/clear` or `/branch` from the session `from` to the new session `to`: the
++ * ticket set for `from` moves to `to` once `settle` reads `to`. Taken once; a later swap replaces it.
+  */
+-async function onResume($: EngineInterface, target: string): Promise<boolean> {
+-  if (target === restoredFor) return false
+-  const asked = await bounded($, $.session.id()).catch(() => null)
+-  const now = typeof asked === 'string' && asked !== '' ? asked : null
+-  leaving = now !== target ? now : null
++let keep: { from: string; to: string } | null = null
++
++/**
++ * skills-zthu Q2, Q4: the ticket held was set for another session than `id`. It moves to `id` when a
++ * `/clear` or `/branch` from that session made `id`; a ticket set for no known id is taken as
++ * `id`'s; otherwise the change is a resume: the ticket is dropped and `id`'s stored one is read in
++ * (`restore`). Every change is made before the first await, so a skill call landing after it wins.
++ */
++async function follow($: EngineInterface, id: string): Promise<void> {
++  const held = await ownNow($)
++  const was = held.for ?? null
++  if (was === id) return
++  if (was === null || (keep !== null && keep.from === was && keep.to === id)) {
++    if (was !== null) keep = null
++    if (held.ticket === null && was === null) return
++    own = { ...held, for: id }
++    await bounded($, update($, ownAtom, () => own)).catch(() => undefined)
++    return
++  }
+   own = NO_OWN
+-  isOwnLoaded = true
+   isOwnSet = false
+   skillSeq += 1
+   restoredFor = null
+   stored = null
+   await bounded($, update($, ownAtom, () => NO_OWN)).catch(() => undefined)
+-  return true
+ }
+ 
+ /**
+@@ -224,8 +232,8 @@ async function onResume($: EngineInterface, target: string): Promise<boolean> {
  async function settle($: EngineInterface, found: readonly Found[], wrote: Wrote, byPath: ReadonlyMap<string, string>): Promise<Own> {
    const asked = await bounded($, $.session.id()).catch(() => null)
    const id = typeof asked === 'string' && asked !== '' ? asked : null
+-  if (id !== null && id === leaving) return ownNow($)
+-  if (id !== null) leaving = null
 +  if (swapping > 0) return ownNow($)
-   if (id !== null && id === leaving) return ownNow($)
-   if (id !== null) leaving = null
-+  // skills-zthu Q2: the id changed and no event said why (the classic event passed over, as the
-+  // built-in guard does for a user's mod, or no session.load): it is read as a resume, so the
-+  // ticket set before it is never stored under the new id.
-+  if (id !== null && restoredFor !== null && id !== restoredFor && id !== kept) await onResume($, id)
++  if (id !== null) await follow($, id)
    if (id !== null && id !== restoredFor) {
--    await restore($, id).then(() => { restoredFor = id }, (err: unknown) =>
-+    // skills-zthu: a kept id counts once, at its own restore; a later change back to it is a resume.
-+    await restore($, id).then(() => { restoredFor = id; if (kept === id) kept = null }, (err: unknown) =>
+     await restore($, id).then(() => { restoredFor = id }, (err: unknown) =>
        $.ui.log(`shawarma-companion: ${String(err)}`, { to: 'debug' }))
+@@ -247,13 +255,14 @@ async function settle($: EngineInterface, found: readonly Found[], wrote: Wrote,
+     }
+     // Round 3, fix2-N1: a skill call, a resume or another write may have landed during the stat; it wins.
+     if (isAlias && (wrote.seq !== skillSeq || !(await ownNow($)).isArmed)) taken = undefined
+-    if (taken !== undefined) await setOwn($, { ticket: taken, isArmed: false })
++    if (taken !== undefined) await setOwn($, { ticket: taken, isArmed: false, for: id })
    }
-   const now0 = await ownNow($)
-@@ -826,12 +845,33 @@ export const register: Register = (on, options) => {
+   const mine = own
+   const value = JSON.stringify(mine.ticket)
+   // A session with no ticket that never had one stores nothing (as 0.3.x stored no claims for a session in no tree).
+   const isBlank = mine.ticket === null && stored?.id !== id
+-  if (id === null || id !== restoredFor || isBlank || (stored?.id === id && stored.value === value)) return mine
++  // skills-zthu Q4: a ticket is stored only under the session it was set for.
++  if (id === null || id !== restoredFor || mine.for !== id || isBlank || (stored?.id === id && stored.value === value)) return mine
+   const at = await $.clock.now()
+   const key = ownKey(id)
+   // A conditional write: one given up on that lands after a newer one is refused, as the version moved.
+@@ -290,7 +299,7 @@ async function restore($: EngineInterface, id: string): Promise<void> {
+   const mine = parseOwn(await bounded($, $.store.get(ownKey(id))))
+   const held = await ownNow($)
+   // A resumed session watches again until its ticket's marker is listed (Q3: only the ticket is stored).
+-  if (mine !== null && !isOwnSet && held.ticket === null) await setOwn($, { ticket: mine.ticket, isArmed: true })
++  if (mine !== null && !isOwnSet && held.ticket === null) await setOwn($, { ticket: mine.ticket, isArmed: true, for: id })
+   await prune($, id, now)
+ }
+ 
+@@ -752,8 +761,11 @@ let othersMode: Others = 'hidden'
+ async function onSkill($: EngineInterface, skill: unknown, args: unknown): Promise<boolean> {
+   const ticket = skillTicket(skill, args)
+   if (ticket === null) return false
++  // skills-zthu Q4: the ticket is set for the session answering now; unknown (null) if that read fails.
++  const asked = await bounded($, $.session.id()).catch(() => null)
++  const id = typeof asked === 'string' && asked !== '' ? asked : null
+   // A name longer than a file name can be names no marker: the session waits for its own write, storing no long text.
+-  await setOwn($, { ticket: fitsName(ticket) ? ticket : null, isArmed: true })
++  await setOwn($, { ticket: fitsName(ticket) ? ticket : null, isArmed: true, for: id })
+   skillSeq += 1
+   return true
+ }
+@@ -826,12 +838,40 @@ export const register: Register = (on, options) => {
      return result
    })
  
-+  // skills-zthu Q1: a swap of this process's conversation, heard by a user's mod where the built-in
-+  // guard passes the classic SessionStart over (live, 2.1.340). No stored ticket is read or written
-+  // while it runs. Once it has bound an id, a /clear, /branch or rewind keeps the ticket (D5); the
-+  // refresh that follows reads a resume's new id as one (`settle`, Q2).
+-  // Review round 1, 3a-F1: a `/resume` in a running process (classic SessionStart, source `resume`).
+-  on('classic.SessionStart', async ($, e, next) => {
+-    const { source, session_id: target } = e as { source?: unknown; session_id?: unknown }
+-    if (source === 'resume' && typeof target === 'string' && target !== '' && await onResume($, target)) {
++  // skills-zthu Q1, Q4: a swap of this process's conversation, heard by a user's mod where the
++  // built-in guard passes the classic SessionStart over (live, 2.1.340). `settle` starts no store read
++  // or write while it runs. Once it has bound an id, a /clear or /branch from the session the ticket
++  // was set for moves the ticket there (D5); the refresh that follows reads any other change as a
++  // resume (`follow`).
 +  on('session.load', async ($, e, next) => {
++    // The id answering before the swap is the one it starts from: the held ticket is brought up to it first.
++    const asked = await bounded($, $.session.id()).catch(() => null)
++    if (typeof asked === 'string' && asked !== '' && swapping === 0) await follow($, asked)
++    const from = (await ownNow($)).for ?? null
 +    swapping += 1
 +    let out: Awaited<ReturnType<typeof next>>
 +    try {
@@ -152,26 +241,28 @@ index f87a004..0ac8fa5 100644
 +    } finally {
 +      swapping -= 1
 +    }
-+    const bound = boundOf(out)
-+    if (bound !== null) {
-+      if (isKeptSwap(e)) kept = bound
-+      await refresh($, null, lister($))
-+    }
++    const to = boundOf(out)
++    if (to !== null) {
++      if (!isResumeSwap(e) && from !== null && from !== to) keep = { from, to }
+       await refresh($, null, lister($))
+     }
 +    return out
 +  })
 +
-   // Review round 1, 3a-F1: a `/resume` in a running process (classic SessionStart, source `resume`).
-   on('classic.SessionStart', async ($, e, next) => {
-     const { source, session_id: target } = e as { source?: unknown; session_id?: unknown }
-     if (source === 'resume' && typeof target === 'string' && target !== '' && await onResume($, target)) {
-       await refresh($, null, lister($))
-     }
-+    if ((source === 'clear' || source === 'fork') && typeof target === 'string' && target !== '') kept = target
++  // Review round 1, 3a-F1; skills-zthu Q4: where the classic SessionStart reaches the mod, a /clear
++  // (source `clear`) or /branch (`fork`) names the new session: the ticket moves there (D5). A resume
++  // needs no mark: `follow` reads the changed id as one.
++  on('classic.SessionStart', async ($, e, next) => {
++    const { source, session_id: to } = e as { source?: unknown; session_id?: unknown }
++    if ((source === 'clear' || source === 'fork') && typeof to === 'string' && to !== '') {
++      const from = (await ownNow($)).for ?? null
++      if (from !== null && from !== to) keep = { from, to }
++    }
      return next(e)
    })
  
 diff --git a/mods/shawarma-companion/tests/band.test.tsx b/mods/shawarma-companion/tests/band.test.tsx
-index f502214..3f639b8 100644
+index f502214..0850ab8 100644
 --- a/mods/shawarma-companion/tests/band.test.tsx
 +++ b/mods/shawarma-companion/tests/band.test.tsx
 @@ -2700,8 +2700,11 @@ describe('skills-4zmj: the session shows its own ticket', () => {
@@ -186,7 +277,17 @@ index f502214..3f639b8 100644
      await bash($, 'true')
      expect(await rows($)).toEqual(['other tree: wt-1 · trivial'])
      expect((store.get('ticket:after') as any)?.ticket).toBe('wt-1')
-@@ -3103,7 +3106,7 @@ describe('skills-4zmj: the session shows its own ticket', () => {
+@@ -2939,7 +2942,8 @@ describe('skills-4zmj: the session shows its own ticket', () => {
+     // As the engine does (live, 2.1.337): the resume is raised while the old id still answers; the event names the new one.
+     await $.classic.SessionStart({ source: 'resume', session_id: 'X' } as any)
+     await bash($, 'true')
+-    expect(await rows($)).toEqual([])
++    // skills-zthu Q4: until the id changes the session is still Y, and Y's ticket is drawn.
++    expect(await rows($)).toEqual(['other tree: wt-1 · trivial'])
+     id = 'X'
+     await bash($, 'true')
+     expect(await rows($)).toEqual(['main-1 · trivial'])
+@@ -3103,7 +3107,7 @@ describe('skills-4zmj: the session shows its own ticket', () => {
      on('classic.SessionStart', () => ({}) as any)
      await skill($, 'run wt-1')
      id = 'after'
@@ -195,7 +296,7 @@ index f502214..3f639b8 100644
      await bash($, 'true')
      expect(await rows($)).toEqual(['other tree: wt-1 · trivial'])
      expect((store.get('ticket:after') as any)?.ticket).toBe('wt-1')
-@@ -3237,6 +3240,110 @@ describe('skills-4zmj: the session shows its own ticket', () => {
+@@ -3237,6 +3241,242 @@ describe('skills-4zmj: the session shows its own ticket', () => {
      await turnEnd($)
      expect(await rows($)).toEqual(['other tree: wt-5 · trivial'])
    })
@@ -289,12 +390,144 @@ index f502214..3f639b8 100644
 +      expect((store.get('ticket:Y') as any)?.ticket).toBe('wt-2')
 +    })
 +
-+    test('Z9 isKeptSwap and boundOf over the shapes the engine sends (live, 2.1.340)', () => {
-+      expect(model.isKeptSwap({ messages: [] })).toBe(true)
-+      expect(model.isKeptSwap({ messages: [{}, {}, {}] })).toBe(true)
-+      expect(model.isKeptSwap({ id: 'Y', messages: [] })).toBe(true)
-+      expect(model.isKeptSwap({ id: 'X' })).toBe(false)
-+      expect(model.isKeptSwap({})).toBe(false)
++    test('Z10 a kept id counts once: /clear to K, a resume to A, then an unannounced change back to K reads K\'s ticket and leaves it', { options: HIDE }, async ($, on) => {
++      const store = new Map<string, unknown>([['ticket:A', { ticket: 'main-1', at: STARTED }]])
++      let id = 'Y'
++      world(on, two(), ROOT, [], new Set(), { store, id: () => id })
++      on('classic.SessionStart', () => ({}) as any)
++      await skill($, 'run wt-1')
++      await bash($, 'true')
++      id = 'K'
++      await $.classic.SessionStart({ source: 'clear', session_id: 'K' } as any)
++      await bash($, 'true')
++      expect((store.get('ticket:K') as any)?.ticket).toBe('wt-1')
++      id = 'A'
++      await $.classic.SessionStart({ source: 'resume', session_id: 'A' } as any)
++      await bash($, 'true')
++      expect(await rows($)).toEqual(['main-1 · trivial'])
++      id = 'K'
++      await bash($, 'true')
++      expect(await rows($)).toEqual(['other tree: wt-1 · trivial'])
++      expect((store.get('ticket:K') as any)?.ticket).toBe('wt-1')
++      expect((store.get('ticket:A') as any)?.ticket).toBe('main-1')
++    })
++
++    // Attack lane on sketch v1 (reports/attack/report.md): the cases that stored one session's ticket under another's.
++    const four = () => new Map([...two(), at(WT, 'new-2'), at(WT, 'k1')])
++    const tickets = (store: Map<string, unknown>) => Object.fromEntries([...store].filter(([k]) => k.startsWith('ticket:')).map(([k, v]) => [k, (v as any)?.ticket]))
++
++    test('Z11 lane A1b: a skill call that is the first event after an unannounced change is kept and stored under the new id', { options: HIDE }, async ($, on) => {
++      const store = new Map<string, unknown>([['ticket:X', { ticket: 'main-1', at: STARTED }]])
++      let id = 'Y'
++      world(on, four(), ROOT, [], new Set(), { store, id: () => id })
++      await skill($, 'run wt-1')
++      await bash($, 'true')
++      id = 'X'
++      await skill($, 'run new-2')
++      await bash($, 'true')
++      expect(await rows($)).toEqual(['other tree: new-2 · trivial'])
++      expect(tickets(store)).toEqual({ 'ticket:X': 'new-2', 'ticket:Y': 'wt-1' })
++    })
++
++    test('Z12 lane A4c: a session.start (a reload) after an unannounced change does not store the old ticket under the new id', { options: HIDE }, async ($, on) => {
++      const store = new Map<string, unknown>([['ticket:X', { ticket: 'main-1', at: STARTED }]])
++      let id = 'Y'
++      world(on, four(), ROOT, [], new Set(), { store, id: () => id })
++      await skill($, 'run wt-1')
++      await bash($, 'true')
++      id = 'X'
++      await $.session.start({ cwd: ROOT } as any)
++      await bash($, 'true')
++      expect(tickets(store)).toEqual({ 'ticket:X': 'main-1', 'ticket:Y': 'wt-1' })
++    })
++
++    test('Z13 lane A4b: a session.start during a swap that changes the id does not store the old ticket under the new id', { options: HIDE }, async ($, on) => {
++      const store = new Map<string, unknown>([['ticket:X', { ticket: 'main-1', at: STARTED }]])
++      let id = 'Y'
++      world(on, four(), ROOT, [], new Set(), { store, id: () => id })
++      on('session.load', async () => {
++        id = 'X'
++        await $.session.start({ cwd: ROOT } as any)
++        return { skip: 'the kit binds no id' } as any
++      })
++      await skill($, 'run wt-1')
++      await bash($, 'true')
++      await $.session.load({ id: 'X' } as any)
++      await bash($, 'true')
++      expect(tickets(store)).toEqual({ 'ticket:X': 'main-1', 'ticket:Y': 'wt-1' })
++    })
++
++    test('Z14 lane A5b: /clear to K with no update under K, a resume to A, then back to K: K keeps its own stored ticket', { options: HIDE }, async ($, on) => {
++      const store = new Map<string, unknown>([['ticket:A', { ticket: 'main-1', at: STARTED }], ['ticket:K', { ticket: 'k1', at: STARTED }]])
++      let id = 'Y'
++      world(on, four(), ROOT, [], new Set(), { store, id: () => id })
++      on('classic.SessionStart', () => ({}) as any)
++      await skill($, 'run wt-1')
++      await bash($, 'true')
++      await $.classic.SessionStart({ source: 'clear', session_id: 'K' } as any)
++      id = 'K'
++      await $.classic.SessionStart({ source: 'resume', session_id: 'A' } as any)
++      id = 'A'
++      await bash($, 'true')
++      id = 'K'
++      await bash($, 'true')
++      expect(tickets(store)).toEqual({ 'ticket:A': 'main-1', 'ticket:K': 'k1', 'ticket:Y': 'wt-1' })
++    })
++
++    test('Z15 lane A6b: the first store read fails, then an unannounced change: the old ticket is not stored under the new id', { options: HIDE }, async ($, on) => {
++      const store = new Map<string, unknown>([['ticket:X', { ticket: 'main-1', at: STARTED }]])
++      let id = 'Y'
++      const fail = new Set<string>(['store'])
++      world(on, four(), ROOT, [], fail, { store, id: () => id })
++      await skill($, 'run wt-1')
++      await bash($, 'true')
++      id = 'X'
++      fail.delete('store')
++      await bash($, 'true')
++      expect(tickets(store)['ticket:X']).toBe('main-1')
++      expect(await rows($)).toEqual(['main-1 · trivial'])
++    })
++
++    test('Z16 a /clear mark counts once: /clear Y to K, back to Y, a new ticket in Y, then an unannounced change to K reads K\'s own', { options: HIDE }, async ($, on) => {
++      const store = new Map<string, unknown>()
++      let id = 'Y'
++      world(on, four(), ROOT, [], new Set(), { store, id: () => id })
++      on('classic.SessionStart', () => ({}) as any)
++      await skill($, 'run wt-1')
++      await bash($, 'true')
++      id = 'K'
++      await $.classic.SessionStart({ source: 'clear', session_id: 'K' } as any)
++      await bash($, 'true')
++      id = 'Y'
++      await bash($, 'true')
++      await skill($, 'run new-2')
++      await bash($, 'true')
++      id = 'K'
++      await bash($, 'true')
++      expect(tickets(store)).toEqual({ 'ticket:K': 'wt-1', 'ticket:Y': 'new-2' })
++      expect(await rows($)).toEqual(['other tree: wt-1 · trivial'])
++    })
++
++    test('Z17 a restored ticket is set for its session: an unannounced change right after a restore does not carry it to the new id', { options: HIDE }, async ($, on) => {
++      // gone-1 names no listed marker (its run ended), so the restore leaves the ticket armed and nothing re-sets it.
++      const store = new Map<string, unknown>([['ticket:X', { ticket: 'gone-1', at: STARTED }]])
++      let id = 'X'
++      world(on, four(), ROOT, [], new Set(), { store, id: () => id })
++      await bash($, 'true')
++      id = 'W'
++      await bash($, 'true')
++      await bash($, 'true')
++      expect(tickets(store)).toEqual({ 'ticket:X': 'gone-1' })
++    })
++
++    test('Z9 isResumeSwap and boundOf over the shapes the docs and the engine give', () => {
++      // d.ts SessionLoadInput: `{ id }` resumes, `{ messages: [] }` clears, `{ messages }` branches, both rewind; no id, a new session.
++      expect(model.isResumeSwap({ id: 'X' })).toBe(true)
++      expect(model.isResumeSwap({ messages: [] })).toBe(false)
++      expect(model.isResumeSwap({ messages: [{}, {}, {}] })).toBe(false)
++      expect(model.isResumeSwap({ id: 'Y', messages: [] })).toBe(false)
++      expect(model.isResumeSwap({})).toBe(false)
++      expect(model.isResumeSwap({ id: '' })).toBe(false)
 +      expect(model.boundOf({ id: 'X' })).toBe('X')
 +      expect(model.boundOf({ skip: 'on hold' })).toBe(null)
 +      expect(model.boundOf({ id: '' })).toBe(null)
@@ -306,8 +539,20 @@ index f502214..3f639b8 100644
  })
  
  describe('run review (Q6): lane 3a reproductions', () => {
-@@ -4155,3 +4262,4 @@ describe('skills-1tr4: the row is measured in screen cells (Q1); characters that
+@@ -4155,3 +4395,4 @@ describe('skills-1tr4: the row is measured in screen cells (Q1); characters that
        .toBe(`skills-x \u2014 ${'\u1820\u180B'.repeat(5)}\u2026 \u00B7 run W1 \u00B7 since 14:00 \u00B7 3 decisions`)
    })
  })
 +
+diff --git a/mods/shawarma-companion/types/index.d.ts b/mods/shawarma-companion/types/index.d.ts
+index 7d5e3ea..512b1de 100644
+--- a/mods/shawarma-companion/types/index.d.ts
++++ b/mods/shawarma-companion/types/index.d.ts
+@@ -36,6 +36,6 @@ export type Snapshot = {
+ 
+ declare module 'claude-code' {
+   interface PluginState {
+-    'shawarma-companion': { rows: Snapshot[]; chosen: string | null; hidden: { markers: number; trees: number; others?: number; otherTickets?: string[] }; own: { ticket: string | null; isArmed: boolean } }
++    'shawarma-companion': { rows: Snapshot[]; chosen: string | null; hidden: { markers: number; trees: number; others?: number; otherTickets?: string[] }; own: { ticket: string | null; isArmed: boolean; for?: string | null } }
+   }
+ }

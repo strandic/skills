@@ -5,7 +5,7 @@ status: todo
 type: bug
 priority: normal
 created_at: 2026-12-09T11:39:02Z
-updated_at: 2026-12-09T12:48:25Z
+updated_at: 2026-12-09T13:36:31Z
 ---
 
 In the work session (Claude Team subscription), Claude Code 2.1.340 shows:
@@ -63,3 +63,19 @@ Live readings (Claude Code 2.1.340, a logging probe mod via `--plugin-dir`; raw 
 Test kit limit (2.1.340): a test hook may answer `session.load` only with `{ skip }`; nothing beneath answers `{ id }`, so no kit test reaches the code after a successful swap. Sketch v1 therefore moved the resume handling into `settle` (Q2's rule), with a `swapping` hold and a `kept` id for `/clear` and `/branch`.
 
 Attack lane on sketch v1 (report: `reports/attack/report.md`): four paths still store one session's ticket under another session's id (plan step 3 (c)): a failed first store read (A6b), a `session.start` or reload during or after a change (A4b, A4c), a stale `kept` id after a rewind or an unrestored `/clear` (A5b, A5c). A skill call that is the first event after an unannounced change is wiped (A1; 2954-sequence enumeration A2, class C1). The README's "never" and the changelog's "any" are false as written. Cause: v1 decides from `restoredFor` and `kept`, which reset and go stale. Hence Q4.
+
+
+## Plan (2026-12-09): brief
+
+Owner, verbatim: "Go with reco". So Q4 is ruled A (`decisions.md`). Sketch v2 (`738cd37` in `.worktrees/skills-zthu-spike`): the ticket carries the session id it was set for, kept in session state; stored only under that id; `/clear` and `/branch` move it; any other change is a resume. On v2: suite `405 pass` / `0 fail`; the attack lane's harness re-run: none of its overwrite cases remain, and the enumeration's 384 remaining differences all need two id changes with no update between (D1); 12 of 13 mutants killed (V3 kept, D6); live gate `graded 4/4` on the work login (twice) and on the personal login. The base reads `graded 1/4` on the work login.
+
+The brief is `docs/plans/2026-12-09-skills-zthu-resume-behind-another-hook/plan.md`. `freeze_check.py plan.md --repo .worktrees/skills-zthu-spike --listing <lessons grep>` prints `PASS`. Next step: `run skills-zthu`.
+
+unruled: D1 two unsettled id changes on the classic-only path — default accept
+unruled: D2 a ticket with an unknown session is adopted — default accept
+unruled: D3 W3-1 middle assertion flipped — default accept
+unruled: D4 T31 and W3-2 send the engine's session_id — default accept
+unruled: D5 bound session.load path read live only — default accept
+unruled: D6 surviving mutant V3, check kept — default keep
+unruled: D7 version 0.4.1 at merge time — default accept
+unruled: D8 session.load shapes not read live — default accept
