@@ -197,9 +197,10 @@ let swapping = 0
 let keep: { from: string; to: string } | null = null
 
 /**
- * skills-zthu W3-R1, W3-R2, W3-R3, W3-R4: the id the latest refresh, skill call or swap read. A
- * refresh that read another one sets no ticket and records no restore. Ordered by when the read
- * answered, not by when the refresh started. A read made while a swap is under way does not count.
+ * skills-zthu W3-R1 to W3-R5: the id the latest refresh, skill call or swap read. A refresh that
+ * read another one sets no ticket and records no restore. Ordered by when the read answered, not by
+ * when the refresh started. A refresh's or the swap hook's read that answers while a swap is under
+ * way does not count; a skill call's does.
  */
 let seen: string | null = null
 
@@ -779,8 +780,8 @@ let othersMode: Others = 'hidden'
 async function onSkill($: EngineInterface, skill: unknown, args: unknown): Promise<boolean> {
   const ticket = skillTicket(skill, args)
   if (ticket === null) return false
-  // skills-zthu Q4, W3-R1, W3-R2, W3-R4: the ticket is set for the session answering now; if that read
-  // fails, for the id the latest refresh, skill call or swap read (null when none has).
+  // skills-zthu Q4, W3-R1 to W3-R5: the ticket is set for the session answering now; if that read
+  // fails, for `seen`, the latest id read that counted (null when none has).
   const asked = await bounded($, $.session.id()).catch(() => null)
   const id = typeof asked === 'string' && asked !== '' ? asked : null
   if (id !== null) seen = id
