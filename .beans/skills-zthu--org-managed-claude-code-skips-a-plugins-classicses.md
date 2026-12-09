@@ -1,11 +1,11 @@
 ---
 # skills-zthu
 title: 'shawarma-companion: classic.SessionStart hook skipped in the work session, another plugin stops the event first'
-status: todo
+status: in-progress
 type: bug
 priority: normal
 created_at: 2026-12-09T11:39:02Z
-updated_at: 2026-12-09T13:36:31Z
+updated_at: 2026-12-09T14:31:48Z
 ---
 
 In the work session (Claude Team subscription), Claude Code 2.1.340 shows:
