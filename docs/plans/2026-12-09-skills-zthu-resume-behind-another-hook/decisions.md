@@ -1,1 +1,3 @@
 2026-12-09 | Q1 RULING | A: catch an in-process resume on `session.load` (the new id from `next(e)`), keep `classic.SessionStart` as a fallback, both through the one resume handler; README notes that an administrator can install the mod as the organization's own | reco A; owner: "Go with reco"
+2026-12-09 | Q2 RULING | A: an id change no event explained is treated as a resume (reset, read the new id's stored ticket); session.load marks a /clear so it keeps its ticket (D5) | reco A; owner: "Go with reco"
+2026-12-09 | Q3 RULING | A: live probe in an interactive work-login session in a herdr tab, probe mod via --plugin-dir from the scratchpad, /resume /clear /branch /rewind; personal login as control | reco A; owner: "Go with reco"

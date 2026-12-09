@@ -5,7 +5,7 @@ status: todo
 type: bug
 priority: normal
 created_at: 2026-12-09T11:39:02Z
-updated_at: 2026-12-09T12:06:23Z
+updated_at: 2026-12-09T12:48:25Z
 ---
 
 In the work session (Claude Team subscription), Claude Code 2.1.340 shows:
@@ -48,3 +48,18 @@ A startup `--continue` without the classic event is not hit: no ticket is set be
 Q1's fix covers this only where `session.load` reaches the mod. Wherever it does not (the guard skipping it, a Claude Code without it), the loss remains. Hence Q2.
 
 Q3: the live readings Q1 needs (does `session.load` reach a user's mod in a Team-login session; what `e` and `next(e)` carry on `/resume`, `/clear`, `/branch`, `/rewind`; whether `$.session.id()` has switched when `next(e)` resolves) can only be taken in a session on the work login.
+
+
+## Plan paused: 1 question (2026-12-09)
+
+Correction to the Z0 note above: the spike worktree was cut at `1e80a84` (origin/main after the beans push), not `2b153c9`; the two hold the same mod code.
+
+Live readings (Claude Code 2.1.340, a logging probe mod via `--plugin-dir`; raw logs in the planner's scratch):
+- Work login (guard on): no `classic.SessionStart` reaches a user's mod at all. `session.load` does. `/clear`: e `{messages: []}`; `/resume <id>`: e `{id}`; `/branch`: e `{messages: [3 rows]}`, `session.end` reason `resume`; rewind: e `{id: <running>, messages: []}`, id unchanged. `next(e)` resolves `{ id }`, and `$.session.id()` already answers it then.
+- Personal login (no guard): `classic.SessionStart` (sources clear, resume, fork) fires inside `session.load`, while the old id still answers.
+- Startup `--continue`: the id is the continued one at `session.start`. In a subagent's `tool.call`, `$.session.id()` answers the main session's id.
+- Gate script `gate/live-resume.sh` (beside the brief), `graded <n>/4`: base 0.4.0 work login `1/4` (after `/resume` and a fresh `--resume` the band shows the other session's ticket); base personal `2/4` (band empty after `/clear` and after `/resume`, stored tickets intact); sketch v1 (`dcbd09b`) work `4/4`, personal `4/4`.
+
+Test kit limit (2.1.340): a test hook may answer `session.load` only with `{ skip }`; nothing beneath answers `{ id }`, so no kit test reaches the code after a successful swap. Sketch v1 therefore moved the resume handling into `settle` (Q2's rule), with a `swapping` hold and a `kept` id for `/clear` and `/branch`.
+
+Attack lane on sketch v1 (report: `reports/attack/report.md`): four paths still store one session's ticket under another session's id (plan step 3 (c)): a failed first store read (A6b), a `session.start` or reload during or after a change (A4b, A4c), a stale `kept` id after a rewind or an unrestored `/clear` (A5b, A5c). A skill call that is the first event after an unannounced change is wiped (A1; 2954-sequence enumeration A2, class C1). The README's "never" and the changelog's "any" are false as written. Cause: v1 decides from `restoredFor` and `kept`, which reset and go stale. Hence Q4.
