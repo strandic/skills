@@ -28,7 +28,7 @@ let own: Own = NO_OWN
  */
 let isOwnSet = false
 /**
- * Counts the skill calls that set the ticket, and the `/resume`s: a write whose update ends after
+ * Counts the skill calls that set the ticket, and the `/resume`s that drop one: a write whose update ends after
  * a later one takes nothing (review round 1, 3a-F2).
  */
 let skillSeq = 0
@@ -190,9 +190,13 @@ let swapping = 0
 
 /**
  * skills-zthu Q4: a `/clear` or `/branch` from the session `from` to the new session `to`: the
- * ticket set for `from` moves to `to` once `settle` reads `to`. Taken once; a later swap replaces it.
+ * ticket set for `from` moves to `to` once `settle` reads `to`. Used up by the first change `follow` sees, or
+ * by a refresh that reads `from` again (W3-R1); a later swap replaces it.
  */
 let keep: { from: string; to: string } | null = null
+
+/** skills-zthu round 1: the id the latest refresh read; a refresh that read another one sets nothing more. */
+let seen: string | null = null
 
 /**
  * skills-zthu Q2, Q4: the ticket held was set for another session than `id`. It moves to `id` when a
@@ -203,9 +207,13 @@ let keep: { from: string; to: string } | null = null
 async function follow($: EngineInterface, id: string): Promise<void> {
   const held = await ownNow($)
   const was = held.for ?? null
-  if (was === id) return
-  if (was === null || (keep !== null && keep.from === was && keep.to === id)) {
-    if (was !== null) keep = null
+  if (was === id) {
+    if (keep !== null && keep.from === id) keep = null
+    return
+  }
+  const isMove = keep !== null && keep.from === was && keep.to === id
+  if (was !== null) keep = null
+  if (was === null || isMove) {
     if (held.ticket === null && was === null) return
     own = { ...held, for: id }
     await bounded($, update($, ownAtom, () => own)).catch(() => undefined)
@@ -216,7 +224,7 @@ async function follow($: EngineInterface, id: string): Promise<void> {
   skillSeq += 1
   restoredFor = null
   stored = null
-  await bounded($, update($, ownAtom, () => NO_OWN)).catch(() => undefined)
+  await bounded($, update($, ownAtom, () => own)).catch(() => undefined)
 }
 
 /**
@@ -226,18 +234,22 @@ async function follow($: EngineInterface, id: string): Promise<void> {
  * marker's path (`byPath`: tree path and real path) sets the ticket (Q2, step 3 of the ticket; a
  * deleted marker, or one outside the scanned trees with the same name, is not listed: lane X3, A3b,
  * review round 1 3b-F1). Writes from a call that started before the last skill call take nothing
- * (3a-F2). The store is written when the ticket or the id changed. Throws only when the engine's
+ * (3a-F2). The store is written when the ticket or the id changed, and only under the session the
+ * ticket was set for; a refresh that read an id a later refresh has left sets and stores nothing more
+ * (skills-zthu W3-R1). Throws only when the engine's
  * clock does (3b-F4).
  */
 async function settle($: EngineInterface, found: readonly Found[], wrote: Wrote, byPath: ReadonlyMap<string, string>): Promise<Own> {
   const asked = await bounded($, $.session.id()).catch(() => null)
   const id = typeof asked === 'string' && asked !== '' ? asked : null
   if (swapping > 0) return ownNow($)
+  if (id !== null) seen = id
   if (id !== null) await follow($, id)
   if (id !== null && id !== restoredFor) {
     await restore($, id).then(() => { restoredFor = id }, (err: unknown) =>
       $.ui.log(`shawarma-companion: ${String(err)}`, { to: 'debug' }))
   }
+  if (id !== null && seen !== id) return ownNow($)
   const now0 = await ownNow($)
   if (now0.isArmed) {
     const listed = new Set(found.map(one => one.ticket))
@@ -255,7 +267,7 @@ async function settle($: EngineInterface, found: readonly Found[], wrote: Wrote,
     }
     // Round 3, fix2-N1: a skill call, a resume or another write may have landed during the stat; it wins.
     if (isAlias && (wrote.seq !== skillSeq || !(await ownNow($)).isArmed)) taken = undefined
-    if (taken !== undefined) await setOwn($, { ticket: taken, isArmed: false, for: id })
+    if (taken !== undefined && (id === null || seen === id)) await setOwn($, { ticket: taken, isArmed: false, for: id ?? seen })
   }
   const mine = own
   const value = JSON.stringify(mine.ticket)
@@ -298,6 +310,7 @@ async function restore($: EngineInterface, id: string): Promise<void> {
   const now = await $.clock.now()
   const mine = parseOwn(await bounded($, $.store.get(ownKey(id))))
   const held = await ownNow($)
+  if (seen !== id) return
   // A resumed session watches again until its ticket's marker is listed (Q3: only the ticket is stored).
   if (mine !== null && !isOwnSet && held.ticket === null) await setOwn($, { ticket: mine.ticket, isArmed: true, for: id })
   await prune($, id, now)
@@ -761,11 +774,12 @@ let othersMode: Others = 'hidden'
 async function onSkill($: EngineInterface, skill: unknown, args: unknown): Promise<boolean> {
   const ticket = skillTicket(skill, args)
   if (ticket === null) return false
-  // skills-zthu Q4: the ticket is set for the session answering now; unknown (null) if that read fails.
+  // skills-zthu Q4, W3-R1: the ticket is set for the session answering now; if that read fails, for
+  // the id the latest refresh read (null when none has).
   const asked = await bounded($, $.session.id()).catch(() => null)
   const id = typeof asked === 'string' && asked !== '' ? asked : null
   // A name longer than a file name can be names no marker: the session waits for its own write, storing no long text.
-  await setOwn($, { ticket: fitsName(ticket) ? ticket : null, isArmed: true, for: id })
+  await setOwn($, { ticket: fitsName(ticket) ? ticket : null, isArmed: true, for: id ?? seen })
   skillSeq += 1
   return true
 }

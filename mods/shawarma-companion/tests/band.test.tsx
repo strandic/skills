@@ -3462,8 +3462,6 @@ describe('skills-4zmj: the session shows its own ticket', () => {
     })
 
     // Run review round 1 (reports/3a/report.md, reports/3b/report.md): the lanes' reproductions.
-    const settled = () => new Promise(r => setTimeout(r, 2))
-    const until = async (cond: () => boolean) => { for (let i = 0; i < 300 && !cond(); i++) await settled(); return cond() }
     const gated = (key: string) => {
       let release!: () => void
       let entered!: () => void
@@ -3517,16 +3515,20 @@ describe('skills-4zmj: the session shows its own ticket', () => {
         let heldA = false
         let heldB = false
         let armB = false
+        let reachA: () => void = () => undefined
+        let reachB: () => void = () => undefined
+        const reachedA = new Promise<void>(r => { reachA = r })
+        const reachedB = new Promise<void>(r => { reachB = r })
         world(on, four(), ROOT, [], new Set(), { store, id: () => id, hold: {
-          'store.get': async (e: any) => { if (!heldA && e.key === 'ticket:Y' && e.isVersioned !== true) { heldA = true; await gA } return undefined },
-          'store.keys': async () => { if (armB && !heldB) { heldB = true; await gB } return undefined },
+          'store.get': async (e: any) => { if (!heldA && e.key === 'ticket:Y' && e.isVersioned !== true) { heldA = true; reachA(); await gA } return undefined },
+          'store.keys': async () => { if (armB && !heldB) { heldB = true; reachB(); await gB } return undefined },
         } } as any)
         const pA = bash($, 'true')
-        expect(await until(() => heldA)).toBe(true)
+        await reachedA
         id = 'X'
         armB = true
         const pB = bash($, 'true')
-        expect(await until(() => heldB)).toBe(true)
+        await reachedB
         if (order === 'A-then-B') { relA(); await pA; relB(); await pB } else { relB(); await pB; relA(); await pA }
         await bash($, 'true')
         expect(tickets(store)).toEqual({ 'ticket:X': 'main-1', 'ticket:Y': 'wt-1' })
@@ -3611,10 +3613,13 @@ describe('skills-4zmj: the session shows its own ticket', () => {
       const gate = new Promise<void>(r => { release = r })
       let isArmed = false
       let isHeld = false
+      let reach: () => void = () => undefined
+      const reached = new Promise<void>(r => { reach = r })
       let landed: unknown = 'none'
       on('state.set', (async (_$: any, e: any, next: any) => {
         if (isArmed && !isHeld && e.key === 'own' && e.value?.ticket === null && e.value?.for === null) {
           isHeld = true
+          reach()
           await gate
         }
         const out = await next(e)
@@ -3626,7 +3631,7 @@ describe('skills-4zmj: the session shows its own ticket', () => {
       id = 'X'
       isArmed = true
       const p1 = bash($, 'true')
-      expect(await until(() => isHeld)).toBe(true)
+      await reached
       await typed($, 'plan new-2')
       release()
       await p1
