@@ -184,6 +184,8 @@ Skill text; the marker format; the store format (`{ ticket, at }` under `ticket:
 
 | id | date | whose ruling (`<the human>` · `default`) | section | was → now | why (reads without the conversation: no id this brief does not define) |
 |---|---|---|---|---|---|
+| W3-R1 | 2026-12-09 | the owner ("Go with reco", option A) | §2 2b, 2c, 2a; §3 register.tsx, README, CHANGELOG; §4 | `settle` acts on whatever id it read → a refresh stops setting and taking once a later refresh has read another id (`seen`); the `/clear` mark is used up by the first id change `follow` sees, and by a refresh reading its own `from` again; the resume writes the module's value to `$.state`, not a constant; a skill call or taken write whose id read fails is set for the last id a refresh read; README and CHANGELOG state the two cases left; tests Z18–Z25 added | review round 1: overlapping refreshes, a stale `/clear` mark and a failed id read each let one session's saved ticket replace another's; README's "no session's saved ticket is overwritten" was false |
+| W3-D1 | 2026-12-09 | default | §2 D1, D2 | D1 and D2 narrowed to: no id read since the process started; on an engine without `session.load`, a refresh between a `/clear`'s id change and its classic event, or between a `/branch` event and its id change, shows no ticket, and two unsettled swaps can show and save the earlier ticket | what W3-R1 leaves, read on the scratch prototype |
 
 ## Plan ending
 
