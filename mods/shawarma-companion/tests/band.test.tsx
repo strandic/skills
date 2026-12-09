@@ -2700,8 +2700,11 @@ describe('skills-4zmj: the session shows its own ticket', () => {
     const store = new Map<string, unknown>()
     let id = 'before'
     world(on, two(), ROOT, [], new Set(), { store, id: () => id })
+    on('classic.SessionStart', () => ({}) as any)
     await skill($, 'run wt-1')
     id = 'after'
+    // As the engine does without the guard (live, 2.1.340): the classic event names the new id. With the guard, session.load marks it (live L-readings, §5).
+    await $.classic.SessionStart({ source: 'clear', session_id: 'after' } as any)
     await bash($, 'true')
     expect(await rows($)).toEqual(['other tree: wt-1 · trivial'])
     expect((store.get('ticket:after') as any)?.ticket).toBe('wt-1')
@@ -2939,7 +2942,8 @@ describe('skills-4zmj: the session shows its own ticket', () => {
     // As the engine does (live, 2.1.337): the resume is raised while the old id still answers; the event names the new one.
     await $.classic.SessionStart({ source: 'resume', session_id: 'X' } as any)
     await bash($, 'true')
-    expect(await rows($)).toEqual([])
+    // skills-zthu Q4: until the id changes the session is still Y, and Y's ticket is drawn.
+    expect(await rows($)).toEqual(['other tree: wt-1 · trivial'])
     id = 'X'
     await bash($, 'true')
     expect(await rows($)).toEqual(['main-1 · trivial'])
@@ -3103,7 +3107,7 @@ describe('skills-4zmj: the session shows its own ticket', () => {
     on('classic.SessionStart', () => ({}) as any)
     await skill($, 'run wt-1')
     id = 'after'
-    await $.classic.SessionStart({ source: 'clear' } as any)
+    await $.classic.SessionStart({ source: 'clear', session_id: 'after' } as any)
     await bash($, 'true')
     expect(await rows($)).toEqual(['other tree: wt-1 · trivial'])
     expect((store.get('ticket:after') as any)?.ticket).toBe('wt-1')
@@ -3236,6 +3240,242 @@ describe('skills-4zmj: the session shows its own ticket', () => {
     files.set(...at(WT, 'wt-6', STARTED + 60_000))
     await turnEnd($)
     expect(await rows($)).toEqual(['other tree: wt-5 · trivial'])
+  })
+
+  describe('skills-zthu: a swap the classic SessionStart does not announce', () => {
+    // The kit answers no successful session.load: a test hook may answer only { skip }, and nothing beneath answers { id }
+    // (2.1.340). The settled swap is read live (§5); here, its parts: the id-change rule in settle, the pure readers, a skipped swap.
+    test('Z3 the id changes and no event says why (Q2): read as a resume, so the old ticket is not stored under the new id', { options: HIDE }, async ($, on) => {
+      const store = new Map<string, unknown>([['ticket:X', { ticket: 'main-1', at: STARTED }]])
+      let id = 'Y'
+      world(on, two(), ROOT, [], new Set(), { store, id: () => id })
+      await skill($, 'run wt-1')
+      await bash($, 'true')
+      id = 'X'
+      await bash($, 'true')
+      expect(await rows($)).toEqual(['main-1 · trivial'])
+      expect((store.get('ticket:X') as any)?.ticket).toBe('main-1')
+      expect((store.get('ticket:Y') as any)?.ticket).toBe('wt-1')
+    })
+
+    test('Z4 a /clear no event announces (Q2): the band shows no ticket and nothing is stored under the new id', { options: HIDE }, async ($, on) => {
+      const store = new Map<string, unknown>()
+      let id = 'before'
+      world(on, two(), ROOT, [], new Set(), { store, id: () => id })
+      await skill($, 'run wt-1')
+      await bash($, 'true')
+      id = 'after'
+      await bash($, 'true')
+      expect(await rows($)).toEqual([])
+      expect(store.get('ticket:after')).toBe(undefined)
+    })
+
+    test('Z2 a /resume where the classic event comes first, the old id still answering (no guard): X\'s ticket is read in', { options: HIDE }, async ($, on) => {
+      const store = new Map<string, unknown>([['ticket:X', { ticket: 'main-1', at: STARTED }]])
+      let id = 'Y'
+      world(on, two(), ROOT, [], new Set(), { store, id: () => id })
+      on('classic.SessionStart', () => ({}) as any)
+      await skill($, 'run wt-1')
+      await bash($, 'true')
+      await $.classic.SessionStart({ source: 'resume', session_id: 'X' } as any)
+      await bash($, 'true')
+      id = 'X'
+      await bash($, 'true')
+      expect(await rows($)).toEqual(['main-1 · trivial'])
+      expect((store.get('ticket:X') as any)?.ticket).toBe('main-1')
+      expect((store.get('ticket:Y') as any)?.ticket).toBe('wt-1')
+    })
+
+    test('Z5 a /branch the classic event names (source fork): the ticket stays and is stored under the new id', { options: HIDE }, async ($, on) => {
+      const store = new Map<string, unknown>()
+      let id = 'before'
+      world(on, two(), ROOT, [], new Set(), { store, id: () => id })
+      on('classic.SessionStart', () => ({}) as any)
+      await skill($, 'run wt-1')
+      await bash($, 'true')
+      id = 'branch'
+      await $.classic.SessionStart({ source: 'fork', session_id: 'branch' } as any)
+      await bash($, 'true')
+      expect(await rows($)).toEqual(['other tree: wt-1 · trivial'])
+      expect((store.get('ticket:branch') as any)?.ticket).toBe('wt-1')
+    })
+
+    test('Z7 a refresh during a swap stores nothing; a swap answered with skip changes nothing and later calls store again', { options: HIDE }, async ($, on) => {
+      const store = new Map<string, unknown>()
+      world(on, two(), ROOT, [], new Set(), { store, id: 'Y' })
+      let during: unknown = 'unread'
+      on('session.load', async () => {
+        await skill($, 'run wt-2')
+        await bash($, 'true')
+        during = (store.get('ticket:Y') as any)?.ticket
+        return { skip: 'on hold' } as any
+      })
+      await skill($, 'run wt-1')
+      await bash($, 'true')
+      await $.session.load({ id: 'X' } as any)
+      expect(during).toBe('wt-1')
+      await bash($, 'true')
+      expect((store.get('ticket:Y') as any)?.ticket).toBe('wt-2')
+    })
+
+    test('Z8 a swap that rejects: the rejection reaches the caller and later calls store again', { options: HIDE }, async ($, on) => {
+      const store = new Map<string, unknown>()
+      world(on, two(), ROOT, [], new Set(), { store, id: 'Y' })
+      on('session.load', () => { throw new Error('dismissed') })
+      await skill($, 'run wt-1')
+      let isRejected = false
+      await $.session.load({ id: 'X' } as any).catch(() => { isRejected = true })
+      expect(isRejected).toBe(true)
+      await skill($, 'run wt-2')
+      await bash($, 'true')
+      expect((store.get('ticket:Y') as any)?.ticket).toBe('wt-2')
+    })
+
+    test('Z10 a kept id counts once: /clear to K, a resume to A, then an unannounced change back to K reads K\'s ticket and leaves it', { options: HIDE }, async ($, on) => {
+      const store = new Map<string, unknown>([['ticket:A', { ticket: 'main-1', at: STARTED }]])
+      let id = 'Y'
+      world(on, two(), ROOT, [], new Set(), { store, id: () => id })
+      on('classic.SessionStart', () => ({}) as any)
+      await skill($, 'run wt-1')
+      await bash($, 'true')
+      id = 'K'
+      await $.classic.SessionStart({ source: 'clear', session_id: 'K' } as any)
+      await bash($, 'true')
+      expect((store.get('ticket:K') as any)?.ticket).toBe('wt-1')
+      id = 'A'
+      await $.classic.SessionStart({ source: 'resume', session_id: 'A' } as any)
+      await bash($, 'true')
+      expect(await rows($)).toEqual(['main-1 · trivial'])
+      id = 'K'
+      await bash($, 'true')
+      expect(await rows($)).toEqual(['other tree: wt-1 · trivial'])
+      expect((store.get('ticket:K') as any)?.ticket).toBe('wt-1')
+      expect((store.get('ticket:A') as any)?.ticket).toBe('main-1')
+    })
+
+    // Attack lane on sketch v1 (reports/attack/report.md): the cases that stored one session's ticket under another's.
+    const four = () => new Map([...two(), at(WT, 'new-2'), at(WT, 'k1')])
+    const tickets = (store: Map<string, unknown>) => Object.fromEntries([...store].filter(([k]) => k.startsWith('ticket:')).map(([k, v]) => [k, (v as any)?.ticket]))
+
+    test('Z11 lane A1b: a skill call that is the first event after an unannounced change is kept and stored under the new id', { options: HIDE }, async ($, on) => {
+      const store = new Map<string, unknown>([['ticket:X', { ticket: 'main-1', at: STARTED }]])
+      let id = 'Y'
+      world(on, four(), ROOT, [], new Set(), { store, id: () => id })
+      await skill($, 'run wt-1')
+      await bash($, 'true')
+      id = 'X'
+      await skill($, 'run new-2')
+      await bash($, 'true')
+      expect(await rows($)).toEqual(['other tree: new-2 · trivial'])
+      expect(tickets(store)).toEqual({ 'ticket:X': 'new-2', 'ticket:Y': 'wt-1' })
+    })
+
+    test('Z12 lane A4c: a session.start (a reload) after an unannounced change does not store the old ticket under the new id', { options: HIDE }, async ($, on) => {
+      const store = new Map<string, unknown>([['ticket:X', { ticket: 'main-1', at: STARTED }]])
+      let id = 'Y'
+      world(on, four(), ROOT, [], new Set(), { store, id: () => id })
+      await skill($, 'run wt-1')
+      await bash($, 'true')
+      id = 'X'
+      await $.session.start({ cwd: ROOT } as any)
+      await bash($, 'true')
+      expect(tickets(store)).toEqual({ 'ticket:X': 'main-1', 'ticket:Y': 'wt-1' })
+    })
+
+    test('Z13 lane A4b: a session.start during a swap that changes the id does not store the old ticket under the new id', { options: HIDE }, async ($, on) => {
+      const store = new Map<string, unknown>([['ticket:X', { ticket: 'main-1', at: STARTED }]])
+      let id = 'Y'
+      world(on, four(), ROOT, [], new Set(), { store, id: () => id })
+      on('session.load', async () => {
+        id = 'X'
+        await $.session.start({ cwd: ROOT } as any)
+        return { skip: 'the kit binds no id' } as any
+      })
+      await skill($, 'run wt-1')
+      await bash($, 'true')
+      await $.session.load({ id: 'X' } as any)
+      await bash($, 'true')
+      expect(tickets(store)).toEqual({ 'ticket:X': 'main-1', 'ticket:Y': 'wt-1' })
+    })
+
+    test('Z14 lane A5b: /clear to K with no update under K, a resume to A, then back to K: K keeps its own stored ticket', { options: HIDE }, async ($, on) => {
+      const store = new Map<string, unknown>([['ticket:A', { ticket: 'main-1', at: STARTED }], ['ticket:K', { ticket: 'k1', at: STARTED }]])
+      let id = 'Y'
+      world(on, four(), ROOT, [], new Set(), { store, id: () => id })
+      on('classic.SessionStart', () => ({}) as any)
+      await skill($, 'run wt-1')
+      await bash($, 'true')
+      await $.classic.SessionStart({ source: 'clear', session_id: 'K' } as any)
+      id = 'K'
+      await $.classic.SessionStart({ source: 'resume', session_id: 'A' } as any)
+      id = 'A'
+      await bash($, 'true')
+      id = 'K'
+      await bash($, 'true')
+      expect(tickets(store)).toEqual({ 'ticket:A': 'main-1', 'ticket:K': 'k1', 'ticket:Y': 'wt-1' })
+    })
+
+    test('Z15 lane A6b: the first store read fails, then an unannounced change: the old ticket is not stored under the new id', { options: HIDE }, async ($, on) => {
+      const store = new Map<string, unknown>([['ticket:X', { ticket: 'main-1', at: STARTED }]])
+      let id = 'Y'
+      const fail = new Set<string>(['store'])
+      world(on, four(), ROOT, [], fail, { store, id: () => id })
+      await skill($, 'run wt-1')
+      await bash($, 'true')
+      id = 'X'
+      fail.delete('store')
+      await bash($, 'true')
+      expect(tickets(store)['ticket:X']).toBe('main-1')
+      expect(await rows($)).toEqual(['main-1 · trivial'])
+    })
+
+    test('Z16 a /clear mark counts once: /clear Y to K, back to Y, a new ticket in Y, then an unannounced change to K reads K\'s own', { options: HIDE }, async ($, on) => {
+      const store = new Map<string, unknown>()
+      let id = 'Y'
+      world(on, four(), ROOT, [], new Set(), { store, id: () => id })
+      on('classic.SessionStart', () => ({}) as any)
+      await skill($, 'run wt-1')
+      await bash($, 'true')
+      id = 'K'
+      await $.classic.SessionStart({ source: 'clear', session_id: 'K' } as any)
+      await bash($, 'true')
+      id = 'Y'
+      await bash($, 'true')
+      await skill($, 'run new-2')
+      await bash($, 'true')
+      id = 'K'
+      await bash($, 'true')
+      expect(tickets(store)).toEqual({ 'ticket:K': 'wt-1', 'ticket:Y': 'new-2' })
+      expect(await rows($)).toEqual(['other tree: wt-1 · trivial'])
+    })
+
+    test('Z17 a restored ticket is set for its session: an unannounced change right after a restore does not carry it to the new id', { options: HIDE }, async ($, on) => {
+      // gone-1 names no listed marker (its run ended), so the restore leaves the ticket armed and nothing re-sets it.
+      const store = new Map<string, unknown>([['ticket:X', { ticket: 'gone-1', at: STARTED }]])
+      let id = 'X'
+      world(on, four(), ROOT, [], new Set(), { store, id: () => id })
+      await bash($, 'true')
+      id = 'W'
+      await bash($, 'true')
+      await bash($, 'true')
+      expect(tickets(store)).toEqual({ 'ticket:X': 'gone-1' })
+    })
+
+    test('Z9 isResumeSwap and boundOf over the shapes the docs and the engine give', () => {
+      // d.ts SessionLoadInput: `{ id }` resumes, `{ messages: [] }` clears, `{ messages }` branches, both rewind; no id, a new session.
+      expect(model.isResumeSwap({ id: 'X' })).toBe(true)
+      expect(model.isResumeSwap({ messages: [] })).toBe(false)
+      expect(model.isResumeSwap({ messages: [{}, {}, {}] })).toBe(false)
+      expect(model.isResumeSwap({ id: 'Y', messages: [] })).toBe(false)
+      expect(model.isResumeSwap({})).toBe(false)
+      expect(model.isResumeSwap({ id: '' })).toBe(false)
+      expect(model.boundOf({ id: 'X' })).toBe('X')
+      expect(model.boundOf({ skip: 'on hold' })).toBe(null)
+      expect(model.boundOf({ id: '' })).toBe(null)
+      expect(model.boundOf({ id: 7 })).toBe(null)
+      expect(model.boundOf(null)).toBe(null)
+      expect(model.boundOf(undefined)).toBe(null)
+    })
   })
 })
 
@@ -4155,3 +4395,4 @@ describe('skills-1tr4: the row is measured in screen cells (Q1); characters that
       .toBe(`skills-x \u2014 ${'\u1820\u180B'.repeat(5)}\u2026 \u00B7 run W1 \u00B7 since 14:00 \u00B7 3 decisions`)
   })
 })
+
