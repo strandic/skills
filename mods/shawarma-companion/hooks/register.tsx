@@ -190,12 +190,17 @@ let swapping = 0
 
 /**
  * skills-zthu Q4: a `/clear` or `/branch` from the session `from` to the new session `to`: the
- * ticket set for `from` moves to `to` once `settle` reads `to`. Used up by the first change `follow` sees, or
- * by a refresh that reads `from` again (W3-R1); a later swap replaces it.
+ * ticket set for `from` moves to `to` once `settle` reads `to`. Used up by the first change `follow` sees
+ * from a ticket set for a known session, or by a refresh that reads `from` again (W3-R1); a later swap
+ * replaces it.
  */
 let keep: { from: string; to: string } | null = null
 
-/** skills-zthu round 1: the id the latest refresh read; a refresh that read another one sets nothing more. */
+/**
+ * skills-zthu W3-R1, W3-R2: the id the latest refresh or skill call read. A refresh that read another
+ * one sets no ticket and records no restore. Ordered by when the read answered, not by when the
+ * refresh started.
+ */
 let seen: string | null = null
 
 /**
@@ -235,8 +240,8 @@ async function follow($: EngineInterface, id: string): Promise<void> {
  * deleted marker, or one outside the scanned trees with the same name, is not listed: lane X3, A3b,
  * review round 1 3b-F1). Writes from a call that started before the last skill call take nothing
  * (3a-F2). The store is written when the ticket or the id changed, and only under the session the
- * ticket was set for; a refresh that read an id a later refresh has left sets and stores nothing more
- * (skills-zthu W3-R1). Throws only when the engine's
+ * ticket was set for; a refresh that read an id a later read has left sets, records and stores nothing
+ * more (skills-zthu W3-R1, W3-R2). Throws only when the engine's
  * clock does (3b-F4).
  */
 async function settle($: EngineInterface, found: readonly Found[], wrote: Wrote, byPath: ReadonlyMap<string, string>): Promise<Own> {
@@ -246,7 +251,7 @@ async function settle($: EngineInterface, found: readonly Found[], wrote: Wrote,
   if (id !== null) seen = id
   if (id !== null) await follow($, id)
   if (id !== null && id !== restoredFor) {
-    await restore($, id).then(() => { restoredFor = id }, (err: unknown) =>
+    await restore($, id).then(() => { if (seen === id) restoredFor = id }, (err: unknown) =>
       $.ui.log(`shawarma-companion: ${String(err)}`, { to: 'debug' }))
   }
   if (id !== null && seen !== id) return ownNow($)
@@ -774,10 +779,11 @@ let othersMode: Others = 'hidden'
 async function onSkill($: EngineInterface, skill: unknown, args: unknown): Promise<boolean> {
   const ticket = skillTicket(skill, args)
   if (ticket === null) return false
-  // skills-zthu Q4, W3-R1: the ticket is set for the session answering now; if that read fails, for
-  // the id the latest refresh read (null when none has).
+  // skills-zthu Q4, W3-R1, W3-R2: the ticket is set for the session answering now; if that read fails,
+  // for the id the latest refresh or skill call read (null when none has).
   const asked = await bounded($, $.session.id()).catch(() => null)
   const id = typeof asked === 'string' && asked !== '' ? asked : null
+  if (id !== null) seen = id
   // A name longer than a file name can be names no marker: the session waits for its own write, storing no long text.
   await setOwn($, { ticket: fitsName(ticket) ? ticket : null, isArmed: true, for: id ?? seen })
   skillSeq += 1
