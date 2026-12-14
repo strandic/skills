@@ -15,3 +15,6 @@ evals/*/**/[0-9a-f]*-[0-9a-f]*.jsonl
 /docs/plans/*/reports/**
 !/docs/plans/*/reports/**/
 !/docs/plans/*/reports/**/*.md
+
+# Python bytecode, written when a test or script imports the checkers
+__pycache__/
