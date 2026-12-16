@@ -7,7 +7,7 @@ priority: normal
 tags:
     - shawarma
 created_at: 2026-11-02T23:06:31Z
-updated_at: 2026-11-11T10:35:46Z
+updated_at: 2026-12-16T21:57:37Z
 ---
 
 Owner request, 2026-11-03: look into https://github.com/robonuggets/gauntlet-loop for aspects that would improve the shawarma method, as skills-8yf4 did for EGM. Research done 2026-11-03 on the repo at its public history (2 commits, 2026-08-05 and 2026-08-06). Clone, not run: scratchpad only.
@@ -62,3 +62,11 @@ For round 11 (the skill's text is on hold for about 15 briefed runs):
 - The review recommends a cheap test: letting the plan-time attack lane design attacks of its own before it sees the planner's lines.
 - A no-skill arm on the trap bank is ruled as one bounded check, on the trap bank ticket (skills-x895).
 - The review recommends not taking: the open-ended loop, a critic's pick as a gate, a critic per small piece, "minimal" for lane prompts.
+
+
+
+## Round 12 (2026-12-14, skill 0.12.0)
+
+Carried a second time, with no case. From 0.12.0 the method reads: "Each lesson and open item since the last marker is adopted into the method or the house rules, dropped, or carried once, under the same ticket, with a case dated since the last marker." So round 13 adopts this item or drops it.
+
+One sentence above is out of date. It says that shawarma makes a third review round a RULING. That held until 0.12.0, which lists a third or later round instead (ruling R3).

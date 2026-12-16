@@ -7,7 +7,7 @@ priority: normal
 tags:
     - shawarma
 created_at: 2026-10-28T09:19:22Z
-updated_at: 2026-11-11T11:36:35Z
+updated_at: 2026-12-16T21:57:37Z
 ---
 
 Owner request, 2026-10-28: what can shawarma learn from https://github.com/google/elephant-goldfish-model (EGM), and does EGM come with evals? Research done 2026-10-28 on the repo at its public history (107 commits, ~1 week public). Clone, not run: scratchpad only.
@@ -52,3 +52,9 @@ A critical review of the skill re-read EGM at 187 commits (record private). Noth
 - **A failed reviewer is "not run"**, **draft against source**, **a size cap in CI**: the review recommends dropping them. lanes.md says a lane with no report is NOT RUN and run.md says an all-clear with no observed run does not count; SKILL.md asks for a reading beside every claim; retro.md rules growth per load path.
 - Three ideas this list missed: one fixed, plainly written text per lane kind; reading back what a lane was told (`scripts/runmeter.mjs --prompts`); checking a brief's statements about today's system against the code.
 - EGM itself still has no quality evaluation: none of its commits since 2026-10-28 adds one.
+
+
+
+## Round 12 (2026-12-14, skill 0.12.0)
+
+Carried with its cases. Its rules for stopping a review loop (two clean rounds, a cap at five) were weighed with ruling R3 and not taken: 0.12.0 lists a third or later review round and sets no number of rounds. A DECLINE as `unreachable` or `false-positive` that cites its reading is carried on the ticket on the hold and the round-11 candidates (skills-9ft8).

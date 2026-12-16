@@ -7,7 +7,7 @@ priority: normal
 tags:
     - shawarma
 created_at: 2026-11-11T10:36:00Z
-updated_at: 2026-11-11T11:36:35Z
+updated_at: 2026-12-16T21:57:37Z
 ---
 
 Owner rulings of 2026-11-11, on a critical review of the skill at v0.10.1 (record private). They are listed here so the next retro finds them.
@@ -46,3 +46,21 @@ These are script matters, so they can land between retros.
 - [ ] The retro's replay check still drops a result for reasons its prompt does not state: a ticket id that is not lower case, an extra repository whose folder name is a common word, a control character anywhere.
 - [ ] `scripts/runmeter.mjs` prints sessions, not runs (skills-cb5t).
 - [ ] `scripts/runmeter.mjs` guesses a lane's kind from its prompt. On the transcripts it was checked against, about one replay or retro lane in five was sorted wrong, mostly scorers, proxies and planners of a replay whose prompts lack the default marker words. Tune the default pattern with one invented fixture per role, or pass `--replay`.
+
+
+
+## Round 12 (2026-12-14, skill 0.12.0)
+
+Round 12 was held, and 0.12.0 ends the hold. The hold asked for about 15 runs with a brief. This repository had 10 since the hold and the host project 3. The count is reached only with the runs of the owner's other repositories, which were asked for there as counts.
+
+The candidates for round 11, in the order above:
+
+- The two contradictions. What `go` does to a DEFAULT is settled by ruling R2: silence, a bare `go` or any answer that takes the recommendation leaves a DEFAULT a DEFAULT, and an answer that changes it is a RULING under a new id. `lanes.md` has a third row, for the review of a fix (R3); lane 0a still has none.
+- The three things the text does not say. A third or later review round is now listed, not asked (R3). What a round is, a review pass or a fix commit, is still not defined: carried here. The other two are carried here.
+- Lanes, and a model for each kind of lane: carried here.
+- A DECLINE as `unreachable` or `false-positive` cites its reading: carried here. A decline as `style` now needs its two readings, or the words `names no input` (D7).
+- Deletions first: carried here.
+- Text that trails the scripts and the practice: done (D13). A lesson may be carried once; the skill's text, not its scripts, changes only at a retro; the freeze command names `--ticket`.
+- The retro itself. This slate held five rulings. Research only for a named question was weighed and not adopted: half of the propositions of this repository's run cite a research finding. A trigger on run volume: carried here.
+
+Script follow-ups. The replay lane of the retro script now runs a script, `skills/shawarma/replay_checkers.py` (D1). The check of the lane's result is as before, so point 2 stays. Point 3 was done by the run that split the meter's figures by run (skills-cb5t, pull request #16). Points 1 and 4 stay.

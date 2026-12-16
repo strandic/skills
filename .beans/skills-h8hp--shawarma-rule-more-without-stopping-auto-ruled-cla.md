@@ -1,13 +1,13 @@
 ---
 # skills-h8hp
 title: 'shawarma: rule more without stopping — auto-ruled classes, standing permissions, symmetric asks'
-status: todo
+status: completed
 type: task
 priority: normal
 tags:
     - shawarma
 created_at: 2026-10-28T09:25:55Z
-updated_at: 2026-11-11T11:36:35Z
+updated_at: 2026-12-16T21:57:37Z
 parent: skills-mcfe
 ---
 
@@ -50,3 +50,16 @@ Related: skills-lxpq (fewer ask rounds, measured), skills-u376 (DEFAULT standing
 ## Ruling of 2026-11-11
 
 The owner ruled, on a critical review of the skill (record private): the even-handed half goes to round 11 first. That is the same fields for every option, the missing-option probe, and a short "stakes" paragraph in the house rules (who uses the system, how many instances, what data is at risk). Auto-ruled classes wait for a baseline of owner turns. `scripts/runmeter.mjs` prints owner turns per session; a figure per run needs the ticket on splitting a session at each skill command (skills-cb5t). The skill's text is on hold for about 15 briefed runs, so nothing changes before then.
+
+
+
+## Round 12 (2026-12-14, skill 0.12.0)
+
+Closed by ruling R1. What became of the candidates:
+
+- Auto-ruled classes: adopted in another form, as the list in `skills/shawarma/asks.md`. A change to a gate command, candidate (c), still waits (clause 12). A decision outside its fourteen wait clauses goes on as recommended and is listed at the next report, or is only logged. When more than five listed decisions are unanswered, the session stops and reports them.
+- The missing-option probe: taken in part. Before asking, the session runs every check it can run in minutes and offers the obvious options: do less, do all, fix the cause, remove the thing.
+- Counting: taken in part. The retro counts waits by clause, and each listed decision that a later ruling reverses, with what was redone.
+- Standing permissions: not adopted. The study tested one. It removes about 2% of the waits, and there were too few stops to judge it, for or against.
+- A short stakes paragraph in the house rules: not on the slate.
+- The same fields for every option, and a neutral order of the options: not on the slate. The plain-words opening of an ask now ends on the recommendation and what it gives up.

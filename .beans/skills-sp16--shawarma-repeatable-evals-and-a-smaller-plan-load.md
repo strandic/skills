@@ -7,7 +7,7 @@ priority: normal
 tags:
     - shawarma
 created_at: 2026-09-24T15:53:31Z
-updated_at: 2026-10-28T10:26:07Z
+updated_at: 2026-12-16T21:57:38Z
 ---
 
 Two linked goals from a 2026-09-24 review of how the shawarma method is evaluated and why it keeps growing. Every child answers a closed question — "did this change lose anything the old text caught?" — never the open one, "does the method work?", which has no stopping rule (this repo's seven-steps-primer eval history is the cautionary case).
@@ -23,3 +23,9 @@ Two linked goals from a 2026-09-24 review of how the shawarma method is evaluate
 **Size.** SKILL.md is inside the official limits (55 lines of the 500-line guidance; ~4.3k tokens on invoke of the Level-2 "under 5k tokens"), but `plan` as loaded (SKILL.md + spike.md + brief-template.md) is ~8k tokens before the host's house rules and lessons. The three files grew 1,614 -> 4,119 words across three retros; the words-in = words-out rule now holds them flat. The measured costs are misapplied rules (last retro: five sentences ignored, three misread, one pair contradicting each other) and briefs that every lane reads (replay briefs ~3x the real ones). A suite split saves ~16% on `plan`, which needs ~84% of the text, so it is not the lever.
 
 **Timing.** The skill changes only at a retro, and the host project's pre-registered window (three briefed runs) is open. Children that change skill files land at the next retro; the trap bank's data can be assembled before it.
+
+
+
+## Round 12 (2026-12-14, skill 0.12.0)
+
+Carried. No case this round. With the round-12 slate the plan path grew from about 7.7k to about 9.9k tokens and the run path from about 7.7k to about 10.2k. The owner ruled that growth with R1.
