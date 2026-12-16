@@ -7,7 +7,7 @@ priority: normal
 tags:
     - shawarma
 created_at: 2026-11-19T19:57:35Z
-updated_at: 2026-11-19T19:59:45Z
+updated_at: 2026-12-16T21:57:37Z
 blocked_by:
     - skills-9ft8
 ---
@@ -28,3 +28,9 @@ A role word may appear nowhere else in the description, so an implementer can't 
 
 - [ ] `probe` for lane 0a: lanes.md has no 0a row; freeze_check.py treats `0a` as a plan-time attack-round prefix. Settle together with skills-9ft8's "a cell or a removal for the two lanes Dispatch names without one".
 - [ ] Case and ruling at the next retro, like every round-11 candidate.
+
+
+
+## Round 12 (2026-12-14, skill 0.12.0)
+
+Carried. No case this round.

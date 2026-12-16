@@ -3,10 +3,11 @@
 title: 'shawarma check_pr: M1 fails a run-time ask''s id that P4 accepts from §9''s whose-ruling column (plus 5 friction points)'
 status: todo
 type: bug
+priority: normal
 tags:
     - shawarma
 created_at: 2026-12-14T18:29:23Z
-updated_at: 2026-12-14T18:29:23Z
+updated_at: 2026-12-16T21:57:37Z
 ---
 
 Reported by a company project after one full run (plan, 5 review rounds, wave 4) under strandic shawarma 0.11.1. At PR time `check_pr.py` read `FAIL (111)`: 91 were the run's own errors, the other 20 were all M1 and came from following the skill's text. The owner ruled to open the PR with them disclosed and the records unchanged (run.md step 6); this is the ticket against the checker.
@@ -85,3 +86,19 @@ Separate from the main issue; split out any that gets worked on.
 5. **P12 has no form for an expected FAIL reading.** For a §5 rule settled "off, then on" (FAIL expected first, PASS after), a row naming the rule with the FAIL reading fails P12 unless a §9 RULING quotes it. Reproduced. The run put the FAIL in prose inside the PASS row. Related: skills-e3d2 (P12 and post-merge settle clauses).
 
 The report adds that P13 and P3 also fired, correctly: those were the run's own errors, and the messages pointed straight at them.
+
+
+
+## Round 12 (2026-12-14, skill 0.12.0)
+
+The main issue is fixed in 0.12.0: M1 accepts the id of an ask made during a run, which a §9 row names in its "whose ruling" cell. The line must be of the row's kind: a RULING line for a ruling row, a DEFAULT line for a row marked `default`. The second-line case in its reproduction, a default that the owner later ruled, is fixed with the ticket on M1 and a default the owner later ruled (skills-q44n, ruling R2).
+
+The friction points:
+
+1. Not fixed in the checker. From 0.12 the run base is a fetched remote commit, and the house rules give it to `check_pr.py --base`.
+2. Open.
+3. Fixed in 0.12.0 with the ticket on P14 and a lane reading (skills-0oya), when the readings are committed as Markdown files: a later commit that touches only tickets and Markdown files under the plans folder no longer makes a reading stale, unless a gate command names the file. A reading committed as any other kind of file under the plans folder still makes the earlier readings stale.
+4. Open.
+5. Open.
+
+This ticket stays open for points 1, 2, 4 and 5. They are script matters and can be fixed between retros.

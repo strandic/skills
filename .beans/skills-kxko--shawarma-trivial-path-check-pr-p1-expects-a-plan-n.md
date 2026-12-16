@@ -7,7 +7,7 @@ priority: normal
 tags:
     - shawarma
 created_at: 2026-11-11T12:13:09Z
-updated_at: 2026-11-11T12:17:19Z
+updated_at: 2026-12-16T21:57:37Z
 ---
 
 Field report, 2026-11-11, from a trivial-path run in another repo. First seen on strandic 0.9.0; re-checked against shawarma 0.10.1. Line numbers below are for 0.10.1, and each claim below was checked against that code.
@@ -35,3 +35,11 @@ Evidence: a pull request of a private repository.
 Fallback options from the first report, if the retro rejects a committed note: let P1 accept a tracker comment URL in trivial mode, or at least make SKILL.md's trivial line and the skeleton say the same thing.
 
 **Filed 2026-11-11, updated the same day after 0.10.1, for the next retro.** The skill changes only at a retro.
+
+
+
+## Round 12 (2026-12-14, skill 0.12.0)
+
+Carried, with a case this round: a trivial note committed under the wrong prefix, and the branch rebuilt. 0.12.0 does not change this. Its check before each stop message (D2) is a step of a briefed run. It runs `check_pr.py` without `--repo`, so P9, the rule that looks for the plan commit, does not run there. The text still does not name the commit.
+
+On the owner's other repositories, the round-12 replay of the 0.12.0 checkers refuses 13 runs by P9, which looks for the plan commit among the ancestors of each code commit. In all 13, the plan commit comes before every code commit that P9 flags. But its subject is written in the repository's own commit form, not in the form `plan(<ticket>)` that P9 reads. A 14th P9 refusal there is a pull request that is not a run. The 0.11.1 checkers refuse as many. A made-up case, run with the 0.12.0 draft's `check_pr.py <brief> body.md --repo repo --head work --base main`: the branch holds `docs(soup-1): the brief`, which adds the brief, then `fix(soup-1): the lid`, which changes `src/pot.py`. The checker prints ``FAIL P9 211f6465: touches ['src/pot.py'] with no `plan(soup-1)` commit among its ancestors``. A fix could take as the plan commit the commit that the pull request's first line names as the plan ending, or read a form that the house rules give.

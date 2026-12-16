@@ -7,7 +7,7 @@ priority: low
 tags:
     - shawarma
 created_at: 2026-12-01T19:28:44Z
-updated_at: 2026-12-01T19:28:44Z
+updated_at: 2026-12-16T21:57:37Z
 ---
 
 Found while planning skills-gdwc (the P11 default-row check now lets a row quote a rule's commit id, ruling G1). Default D3 of that plan.
@@ -23,3 +23,9 @@ Executed at plan time (skills-gdwc attack lane): a rule `` Dataset: the transcri
 - Count a commit-id span only when it resolves to a commit in `--repo` (only with `--repo`).
 - Ask briefs to write a checksum with a label inside the backticks (`sha1=…`), so it is not a bare hex span (skill text: retro only).
 - Leave it: the row names the rule in most real changes.
+
+
+
+## Round 12 (2026-12-14, skill 0.12.0)
+
+Not changed by round 12. It stays a script fix: scripts may be fixed between retros, with a failing test first, a patch version and a changelog line. A change to a checker rule also ships the replay's output over the records merged since the last retro marker.
