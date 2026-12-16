@@ -4,7 +4,7 @@
     check_pr.py --skeleton
     check_pr.py --counts <body.md>
     check_pr.py <plan.md | ticket.md> <body.md> [--repo DIR] [--tests-commit SHA] [--head REF]
-                [--base REF] [--merged SHA] [--written-under X.Y]
+                [--base REF] [--merged SHA] [--written-under X.Y] [--tickets FOLDER]
 
 Checking prints one line per failure, `FAIL <check-id> <where>: <what>`, then `PASS` or
 `FAIL (<n>)`; exit 0 on PASS, 1 on FAIL, 2 on unusable input, 3 when the checker itself crashes
@@ -21,11 +21,17 @@ pass; a check that needs a commit it cannot find (P11, P13, P14, P16) reads `<id
 A brief or ticket with no plan ending is unusable (exit 2).
 
 Format versions: a record is read under the format it was written in. A brief's header names it
-(`skill … 0.8.0`); a ticket names none, so a replay passes `--written-under 0.8`. Checks younger
-than the record's format print `<id> not applicable (pre-v<X.Y> format)`: P4 on a ticket, P7 and
-M1 since v0.9; P10 since v0.10; P11–P16 and M1's reco, reverses and body-row readings since
-v0.11. The id grammar's readings below hold for every format (they only remove refusals). With
-no version named the record is read as current.
+(`skill … 0.8.0`). When no line holds `skill … 0.8.0`, a header that wraps once between the word
+and the number names it only in the form `(<model>; skill` on one line, `… 0.8.0)` on the next:
+the word right after the parenthesis's first semicolon, the parenthesis closed right after the
+number. The first parenthesis of that form in the header is read, wherever it stands. A ticket
+names none, so a replay passes `--written-under 0.8`. Checks younger than the record's format
+print `<id> not applicable (pre-v<X.Y> format)`: P4 on a ticket, P7 and M1 since v0.9; P10 since
+v0.10; P11–P16 and M1's reco, reverses and body-row readings since v0.11; M1's clause and risk
+readings, P3's reading of a `style` decline and P4's reading of a `pending` §9 row with --repo
+since v0.12. A record older than v0.12 also reads a DEFAULT line followed by one RULING line of
+its id as one decision (M1). The id grammar's readings below and P14's records exemption hold for
+every format. With no version named the record is read as current (v0.12).
 
   P1 the first line links the plan ending (names the brief or plan and a commit); the sections
      What · Verification · Unreviewed since the last lane · [Decisions] · [Findings] · Follow-up
@@ -33,10 +39,22 @@ no version named the record is read as current.
   P2 Decisions / Findings, when present, are a table with the fixed header and the fixed key.
   P3 Decisions labels ∈ RULING, DEFAULT; Findings labels ∈ APPLY, DECLINE, TICKET, RULING; a
      DECLINE row carries exactly one reason of unreachable, pre-existing, out-of-scope, style,
-     superseded, false-positive.
+     superseded, false-positive. Since v0.12 a Findings DECLINE row whose reason is `style`
+     holds the words `names no input` (a finding on prose), or the finding's reproduction pasted
+     before and after the change: both words `before` and `after` anywhere in the row, and at
+     least two code spans in the cells after the label cell that are not a reason and hold more
+     than white space. A span that is a reason in another letter case or with punctuation
+     (`style:`, `Style.`) is a reason, not a reading.
+     The checker reads the words and counts the pasted spans: it does not judge whether the two
+     readings are equal.
   P4 every RULING / DEFAULT Decisions row names an id the plan ending records: a §9 id (first
      column) or a ruling §9's "whose ruling" column names (run time), an id the header's
      `authority:` clause names, one the plan ending defines in bold, or one on an `unruled:` line.
+     A RULING asked at a stop has a §9 row whose "whose ruling" cell reads `pending` (a stop row,
+     not mirrored by M1); a brief's RULING row that fails P4 says so. Since v0.12, with --repo
+     (the check before the pull request opens), a §9 row that still reads `pending` fails: the
+     ruling was asked and whose ruling it is was never recorded. Without --repo (a stop check)
+     a `pending` row passes.
   P5 Unreviewed holds a `git log …` command and its pasted output (or `empty`); with --repo the
      command is re-run at --head (default HEAD) and its commits compared with the pasted ones.
      A command that does not parse, or that holds an unsafe option, fails P5 and is not re-run.
@@ -51,12 +69,34 @@ no version named the record is read as current.
      `<date> | <id> RULING|DEFAULT | <decision> | <why>`, one id per line, each id once (other
      lines — a heading, a format note — are not entries); a RULING line's decision cell opens with the letter
      chosen (`-` for none) and carries `reco <letter>` (`-` for none) and, when it undoes an earlier ruling, `reverses <id>`, anywhere in
-     its decision or why cell; a `reverses <id>` names an id an earlier line of the file records
-     (`reverses` followed by a word that is no id is prose, not the field).
+     its decision or why cell; a `reverses <id>` names an id an earlier line of the file records,
+     a DEFAULT line too (`reverses` followed by a word that is no id is prose, not the field).
+     Since v0.12 a RULING line also carries `clause <n>` (n a clause of asks.md, 1 to 14; each
+     field is read on its own) for each clause that applies, or `clause -`, and a DEFAULT line
+     carries `risk low`, `risk medium` or `risk high`, anywhere in its decision or why cell;
+     these fields, like
+     `reco` and `reverses`, are not the answer the run-invocation reading below looks at.
+     Each id once: before v0.12, an explicit answer made a DEFAULT a RULING, so a DEFAULT line
+     followed later by one RULING line of the same id reads as one decision. Its kind is DEFAULT
+     when the RULING took the recommendation (it carries no reco field, or its decision letter
+     equals its reco letter, `-` equal to `-`), and RULING when it did not. The kind is what
+     the brief is compared with, so a pair that did not take the recommendation fails against a
+     `default` §9 row or an `unruled:` id. Its body row may carry either label when the pair
+     took the recommendation, and is a RULING row when it did not. Any other second line fails
+     in every format (RULING then RULING, DEFAULT then DEFAULT, RULING then DEFAULT), and so
+     does a third line. From v0.12 the pair fails too: a
+     RULING that changes a DEFAULT takes a new id and carries `reverses <id>`.
      Every §9 id and `unruled:` id is a line there, of the same kind (§9: `default` in "whose
      ruling" is DEFAULT, `pending` or `ruled in <id>` is a stop row and not mirrored, anything
      else RULING; `unruled:` is DEFAULT); a line's id outside both is an id the header's
-     `authority:` clause names (a plan-time ruling, written before §9 existed). Each run-time
+     `authority:` clause names (a plan-time ruling, written before §9 existed) or a run-time
+     ask numbered by its own id, which needs no Decisions row of its own. A run-time ask is a
+     line whose id the "whose ruling" cell of a §9 row names, and the line is of that row's
+     kind: a RULING line for a RULING row, a DEFAULT line for a row marked `default` (a cell
+     that reads `pending` or `ruled in` names no ask). Before v0.12 a pair that took the
+     recommendation may be named by a row of either kind. The id may also be a §5 rule's:
+     the template names gate rules R1, R2, and runs number their asks the same way. A line
+     for a stop row's id fails: a stop row has no line. This holds for every format. Each run-time
      line (a §9 or `unruled:` id; the authority clause's ids are exempt) has a row in the body's
      Decisions table with the same label (a row's range `D1–D18` is read id by id). A RULING
      line whose answer — its quoted words, or the whole why cell when nothing is quoted — is
@@ -95,7 +135,31 @@ no version named the record is read as current.
      <base>...<head> (P9's base), or whose file §3 names, also names a Decisions RULING or
      DEFAULT id.
   P14 Verification names the head its readings were taken on (`head <sha>`); with --repo each
-     such SHA is --head's commit (else a stale reading).
+     such SHA is --head's commit, else a stale reading, unless all of these hold (run step 6):
+     the SHA names a commit the repository holds; --repo is the top folder of a work tree
+     (`git rev-parse --is-inside-work-tree` prints true and `git rev-parse --show-prefix`
+     prints nothing; a .git folder or a bare repository is not); and every path that differs
+     between that commit and --head (a) is a regular file (both its modes are 100644, 100755 or
+     000000: a link or a submodule entry voids the reading); (b) lies under the tickets folder
+     (`.beans`, or --tickets FOLDER, a path from --repo's root), or is a Markdown file (name
+     ending in `.md`, any case) under the plans folder: any other file there voids the reading;
+     and (c) is not named by a §5 command, itself or by a folder above it. For (c) the tokens of
+     a rule's backticked spans are read more widely than P11 reads them. Every token after a
+     span's first token is a path, even with no `/` and no extension (`pytest docs` and
+     `cd docs && pytest -q` name `docs`); so is the value of an `--opt=value` or `NAME=value`
+     token. A span's first token is a path only when it holds a `/` or ends in a file
+     extension: a rule also quotes readings (`failed: 0`). A token that holds `*`, `?` or `[`
+     is a path only when it holds a `/` or ends in a file extension, and then names the folder
+     before its first glob character (`docs/plans/*/plan.md` names `docs/plans`; `*/x.py` and
+     `*.md` name the root); `*` and `**` alone are the exception. `.`, `./`, `*` and `**` name
+     every path when they are a command's argument, not a span's first token. A token that
+     opens with `/` names nothing: an absolute path, or the `/` of a reading (`40 / 40`). The
+     plans folder is the folder that holds the brief's own folder when the brief lies inside
+     --repo (`docs/plans` for `docs/plans/<plan>/plan.md`), else `docs/plans`; on the trivial
+     path it is `docs/plans`. A stale reading's FAIL line ends with the reason: the first path
+     in sorted order that is not exempt, and why. Limit: a Markdown file under the plans folder
+     that a command reads without naming it is not seen; run step 6 holds that case. This holds
+     for every format.
   P15 a Verification table row whose reading names a suite, tests or lint, and whose result
      reads more failures (`<n> failed|failures|errors|findings`) in its `head` clause than in
      its `base` clauses, or names a test (`test_x`, `x_test`) failing only in a head clause,
@@ -178,11 +242,22 @@ WHAT_ABOUT = re.compile(r"^\s*>\s*(?:\*\*)?What this is about:")
 # `X1 to Xn` (same letters, same markup on each end): a range in the authority clause only
 TO_RANGE = re.compile(r"(?<![\w-])(?P<mk>\*\*|`|)(?P<let>[A-Z]{1,2})(?P<a>\d+)(?P=mk)\s+to\s+"
                       r"(?P=mk)(?P=let)(?P<z>\d+)(?P=mk)(?![\w-])")
-CURRENT = (0, 11)  # the format this checker writes; a record names its own (docstring)
+CURRENT = (0, 12)  # the format this checker writes; a record names its own (docstring)
 SINCE = {"P4t": (0, 9), "P7": (0, 9), "M1": (0, 9), "P10": (0, 10), "M1r": (0, 11),
          "P11": (0, 11), "P12": (0, 11), "P13": (0, 11), "P14": (0, 11), "P15": (0, 11),
-         "P16": (0, 11)}  # P4t: P4 on a ticket; M1r: M1's reco, reverses and body rows
-SHOWN = {"P4t": "P4", "M1r": "M1 (reco, reverses, the body's rows)"}
+         "P16": (0, 11), "M1c": (0, 12), "P3s": (0, 12), "P4p": (0, 12)}
+# P4t: P4 on a ticket; M1r: M1's reco, reverses and body rows; M1c: M1's clause and risk (an
+# older record also reads a DEFAULT line and its RULING line as one decision); P3s: P3 on `style`;
+# P4p: P4 on a §9 row that still reads `pending` when --repo is given
+SHOWN = {"P4t": "P4", "M1r": "M1 (reco, reverses, the body's rows)", "M1c": "M1 (clause, risk)",
+         "P3s": "P3 (style)", "P4p": "P4 (a pending §9 row)"}
+CLAUSE = re.compile(r"(?<![\w-])clause\s+(?:[1-9]\d*|-)(?![\w-])")  # M1, 0.12: a RULING line
+CLAUSE_N = re.compile(r"(?<![\w-])clause\s+([1-9]\d*)(?![\w-])")  # each numbered clause field
+CLAUSES = 14  # the numbered clauses of asks.md's "Wait (a RULING)" list (a test counts them)
+RISK = re.compile(r"(?<![\w-])risk\s+(?:low|medium|high)(?![\w-])")  # M1, 0.12: a DEFAULT line
+NO_INPUT = re.compile(r"(?<![\w-])names\s+no\s+input(?![\w-])", re.I)  # P3, 0.12: `style`
+TICKETS = ".beans"  # the tickets folder (P14); --tickets names another
+GLOB = re.compile(r"[*?[]")  # P14: a glob character in a command token
 RUN_ONLY = re.compile(r"/?[\w:.-]*\s*\brun\s+[\w.-]+")  # `/shawarma run t-0001`
 DOCS_PATH = re.compile(r"^(?:docs/|\.beans/)|\.md$")
 
@@ -194,8 +269,18 @@ def version(text):
 
 
 def header_version(header):
-    """The skill version a brief's header names (`skill 0.8.0`, `skill shawarma v0.8.0`)."""
-    m = re.search(r"\bskill\b[^)·\n]*?\bv?(\d+\.\d+)", header)
+    """The skill version a brief's header names (`skill 0.8.0`, `skill shawarma v0.8.0`), or None.
+    First read: the word, then the number on the same line, with no `)` or `·` between them.
+    Only when that reads nothing, a wrapped header in the brief's own form: a parenthesis that
+    holds, on one line, text with no semicolon, one semicolon, spaces and the word; then one line
+    break; then the number with the closing parenthesis right after it (`(a model; skill` on one
+    line, `coll soup 0.8.0)` on the next). No `(` or `)` stands inside that parenthesis, and no
+    `·` after its semicolon. Known limit: the first parenthesis of that form is read, so the same
+    form earlier in the header (`(lid first; skill` / `0.5)` in the authority text), or in a
+    header that names no version, gives its number as the version."""
+    m = re.search(r"\bskill\b[^)·\n]*?\bv?(\d+\.\d+)", header) or re.search(
+        r"\([^()\n;]*;[ \t]+skill\b[^()·\n]*\n[^()·\n]*?\bv?(\d+\.\d+)(?:\.\d+)*(?:\.x)?\)",
+        header)
     return version(m.group(1)) if m else None
 
 
@@ -258,8 +343,10 @@ only. Drop the section, key included, when there is no row. -->
 ## Findings
 
 <!-- Written only here. Every finding has a row, tagged (plan) or (review); a DECLINE names
-exactly one reason. A TICKET row opens with `file:line` (`file:-` when no single line) and names
-a ticket other than the plan's (P13). Drop the section, key included, when there is no row. -->
+exactly one reason. A `style` DECLINE pastes the reproduction's reading before and after (two
+code spans, with the words before and after), or says `names no input` (P3). A TICKET row opens
+with `file:line` (`file:-` when no single line) and names a ticket other than the plan's (P13).
+Drop the section, key included, when there is no row. -->
 
 {FINDINGS_KEY}
 
@@ -410,6 +497,7 @@ class Records:
     def __init__(self):
         self.trivial = False
         self.s9_ids, self.whose_ids, self.plan_ids, self.unruled = set(), set(), set(), set()
+        self.whose_kind = {}  # {id a "whose ruling" cell names: the kinds of its rows} (M1)
         self.bold_ids = set()  # trivial: ids the ticket writes in bold or leading a note line
         self.s9_text, self.s9_rows, self.s5_ids, self.authority = "", [], set(), set()
         self.s9_cells = []  # [(lineno, cells, kind)] of §9's table
@@ -471,6 +559,8 @@ def brief_records(plan_text):
             r.s9_cells.append((k, c, kind))
             if len(c) > 2:
                 r.whose_ids |= ids_in(c[2])
+                for i in ids_in(c[2]) if kind != "stop" else ():
+                    r.whose_kind.setdefault(i, set()).add(kind)
         last_row = max([k for k, _ in rows], default=nine[0])
         ending = "\n".join(lines[last_row + 1:])  # after §9's table: the plan ending
     five = [k for k, x in enumerate(lines) if re.match(r"^## 5\.", x)]
@@ -550,11 +640,38 @@ def decisions_lines(text):
     return good, bad
 
 
-def run_only(line):
+RECO = re.compile(r"(?<![\w-])reco(?:\s+[:(]?|[:(])\s*([A-Za-z]|-)(?![\w-])", re.I)
+CHOSEN = re.compile(r"^[\s*_(\[]*(?:([A-Z]|-)(?![^\W_])|([a-z])[:).\]])")
+
+
+def took_reco(line):
+    """M1, before 0.12: whether the RULING line of a DEFAULT-then-RULING pair took the
+    recommendation. It did when it carries no reco field, or when its decision letter equals its
+    reco letter (any case; `-` equals `-`). The reco field is the word reco (any case), spaces,
+    an optional `:` or `(`, and one letter or `-` (`reco A`, `reco: a`, `reco (A)`), in the
+    decision or why cell. The decision letter opens the decision cell, after spaces and markup
+    (`*`, `_`, `(`, `[`): a capital or `-` followed by no letter and no digit (`A: wood`,
+    `**A**`, `_A_`, `- nothing`), or a lowercase letter followed by `:`, `)`, `.` or `]`
+    (`a: wood`, `a) wood`, `a. wood`, `[a] wood`). A cell
+    that opens with a plain word (`a steel spoon`) has no letter, and did not take it."""
+    cells = line.split(" | ", 3)
+    decision = cells[2] if len(cells) > 2 else ""
+    reco = RECO.search(" | ".join(cells[2:]))
+    if not reco:
+        return True
+    m = CHOSEN.match(decision)
+    chosen = (m.group(1) or m.group(2)) if m else None
+    return chosen is not None and chosen.lower() == reco.group(1).lower()
+
+
+def run_only(line, fields=False):
     """A decisions.md line whose answer is only the run invocation: its quoted words (`"…"`,
-    `“…”`, `` `…` ``) are all `/shawarma run <t>`, or its why cell is, when nothing is quoted."""
+    `“…”`, `` `…` ``) are all `/shawarma run <t>`, or its why cell is, when nothing is quoted.
+    fields: a 0.12 record, whose `clause` and `risk` fields are not the answer either."""
     why = line.split(" | ", 3)[3] if line.count(" | ") >= 3 else ""
     why = re.sub(r"(?<![\w-])(?:reco|reverses)\s+\S+", "", why).strip(" ·;,")  # M1's fields
+    if fields:
+        why = RISK.sub("", CLAUSE.sub("", why)).strip(" ·;,")
     quoted = re.findall(r'"([^"]*)"|“([^”]*)”|`([^`]*)`', why)
     quoted = [next(x for x in q if x) for q in quoted if any(q)]
     if quoted:
@@ -691,7 +808,12 @@ TEST_FILE = re.compile(r"(?:^|/)(?:tests?/|test_[^/]*$|[^/]*_test\.\w+$|[^/]*\.t
 
 def spans(text):
     """The backticked spans of a text."""
-    return set(re.findall(r"`([^`]+)`", text))
+    return set(spans_list(text))
+
+
+def spans_list(text):
+    """The backticked spans of a text, in order, repeats kept (P3 counts them)."""
+    return re.findall(r"`([^`]+)`", text)
 
 
 def names_id(cells, i):
@@ -848,8 +970,114 @@ def gate_reading_fails(rec, vrows):
     return fails
 
 
-def head_fails(vlines, repo, head, notes):
-    """P14: Verification names the head its readings were taken on; with --repo, it is head."""
+def plans_folder(repo, plan_path, trivial):
+    """P14: the folder that holds the brief's own folder, when the brief lies inside repo below
+    a folder of its own; `docs/plans` otherwise (and for a ticket)."""
+    if plan_path and not trivial:
+        try:
+            rel = Path(plan_path).resolve().relative_to(Path(repo).resolve())
+        except (ValueError, OSError):
+            rel = None
+        if rel is not None and len(rel.parts) >= 3:
+            return posixpath.join(*rel.parts[:-2])
+    return "docs/plans"
+
+
+def p14_path(value):
+    """P14: the path a command token names: `.` and `./` give "" (the root); a token holding a
+    glob character (`*`, `?`, `[`) gives the folder before its first one."""
+    g = GLOB.search(value)
+    if g:
+        value = posixpath.dirname(value[:g.start()])
+    value = posixpath.normpath(value) if value else "."
+    return "" if value == "." else value.rstrip("/")
+
+
+def p14_named(rule):
+    """P14: {(path, token)} of what a §5 rule's backticked spans name, read more widely than
+    gate_files (which P11 reads). Every token after a span's first token is read as a path, even
+    with no `/` and no file extension (`pytest docs` names `docs`). So is the value of an
+    `--opt=value` or `NAME=value` token, wherever it stands. A span's first token is a path only
+    when it holds a `/` or ends in a file extension: a rule also quotes readings (`failed: 0`).
+    A token holding a glob character (`*`, `?`, `[`) is a path only when it holds a `/` or ends
+    in a file extension, and then names the folder before its first glob character; `*` and
+    `**` alone are the exception. `.`, `./`, `*` and `**` name the root, never as a span's first
+    token. "" stands for the root, which names every path. An empty token names nothing, and
+    neither does a token that opens with `/`: an absolute path is no path of --repo, and a
+    quoted reading may hold a lone `/` (`passed 40 / 40`)."""
+    out = set()
+    for span in spans(rule):
+        try:
+            toks = shlex.split(span)
+        except ValueError:
+            continue
+        for k, t in enumerate(toks):
+            if k and toks[k - 1] == "-m" and re.fullmatch(r"[\w.]+", t):
+                out.add((t.replace(".", "/") + ".py", t))
+                continue
+            m = re.fullmatch(r"(?:--?[\w-]+|[A-Za-z_]\w*)=(.+)", t)
+            v = m.group(1) if m else t
+            shaped = "/" in v or re.search(r"\.[A-Za-z]\w*$", v)
+            if not v:
+                continue
+            if v in (".", "./", "*", "**"):
+                if m or k:
+                    out.add(("", t))
+            elif v.startswith("/"):
+                continue  # an absolute path, or the `/` of a quoted reading (`passed 40 / 40`)
+            elif shaped or (m or k) and not GLOB.search(v):
+                out.add((p14_path(v), t))
+    return out
+
+
+def git_text(repo, *args):
+    """P14: git's output read with errors="surrogateescape" (a path that is not UTF-8 reads,
+    never raises), or None when git exits non-zero."""
+    r = subprocess.run(["git", "-C", str(repo), "--no-pager", *args], capture_output=True,
+                       stdin=subprocess.DEVNULL)
+    return None if r.returncode else r.stdout.decode("utf-8", "surrogateescape")
+
+
+def shown(path):
+    """A path read with surrogateescape, printable: a byte that is not UTF-8 reads `\\xff`."""
+    return path.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
+
+
+def only_records(repo, old, now, plans, named, tickets=TICKETS):
+    """P14: None when every path that differs between commits old and now is a record, else the
+    reason one path is not (the first in sorted order). A record is a regular file: both of its
+    modes are 100644, 100755 or 000000 (added or deleted); a link or a submodule entry is none.
+    It lies under the tickets folder, or is a Markdown file (`.md`, any case) under the plans
+    folder; and no §5 token names it or a folder above it. named: {(path, (rule id, token))},
+    "" for the root."""
+    out = git_text(repo, "diff", "--raw", "-z", "--no-renames", "--no-ext-diff",
+                   "--no-textconv", old, now)
+    if out is None:
+        return f"git diff {old[:12]} {now[:12]} failed"
+    plans, tickets = plans.rstrip("/") + "/", tickets.rstrip("/") + "/"
+    modes, fields = {}, out.split("\0")
+    for k in range(0, len(fields) - 1, 2):  # `:<mode> <mode> <sha> <sha> <status>`, then the path
+        if fields[k].startswith(":"):
+            modes[fields[k + 1]] = fields[k][1:].split()[:2]
+    for path in sorted(filter(None, modes)):
+        if any(m not in ("100644", "100755", "000000") for m in modes[path]):
+            return f"{shown(path)} differs and is a link or a submodule entry"
+        if not (path.startswith(tickets) or path.startswith(plans)
+                and path.lower().endswith(".md")):
+            return (f"{shown(path)} differs and is not a ticket or a Markdown record under the "
+                    f"plans folder ({plans.rstrip('/')})")
+        for g, (rid, tok) in sorted(named):
+            if g == "" or path == g or path.startswith(g + "/"):
+                return f"{shown(path)} differs and §5 {rid} names it (`{tok}`)"
+    return None
+
+
+def head_fails(vlines, repo, head, notes, rec=None, plans="docs/plans", tickets=TICKETS):
+    """P14: Verification names the head its readings were taken on; with --repo, it is head, or
+    an earlier commit that only records have changed since (only_records). The exemption holds
+    only when --repo is the top folder of a work tree: `git rev-parse --is-inside-work-tree`
+    prints true and `git rev-parse --show-prefix` prints an empty line. A .git folder or a bare
+    repository is no work tree."""
     shas, fenced = [], False
     for k, line in vlines:
         if line.strip().startswith("```"):
@@ -865,8 +1093,31 @@ def head_fails(vlines, repo, head, notes):
     if not full:
         notes.append(f"P14 NOT RUN (--head {head!r} is no commit of --repo)")
         return []
-    return [f"FAIL P14 line {k + 1}: a stale reading: Verification read head {sha}, --head is "
-            f"{full[:12]}" for k, sha in shas if not full.startswith(sha.lower())]
+    named = {(g, (rid, tok)) for rid, text in (rec.s5_rules.items() if rec else ())
+             for g, tok in p14_named(text)}
+    inside = git_text(repo, "rev-parse", "--is-inside-work-tree")
+    prefix = git_text(repo, "rev-parse", "--show-prefix")
+    if inside is None or prefix is None:
+        top = "--repo's place in its work tree cannot be read"
+    elif inside.strip() != "true":  # a .git folder or a bare repository
+        top = "--repo is not the top folder of a work tree"
+    elif prefix.strip():
+        top = (f"--repo is not the top folder of its work tree (prefix "
+               f"{shown(prefix.strip())!r})")
+    else:
+        top = None
+    fails = []
+    for k, sha in shas:
+        if full.startswith(sha.lower()):
+            continue
+        old = commit_of(repo, sha)
+        why = top or (only_records(repo, old, full, plans, named, tickets) if old
+                      else "no commit of --repo")
+        if why is None:
+            continue  # run step 6: a later commit that changes only records
+        fails.append(f"FAIL P14 line {k + 1}: a stale reading: Verification read head {sha}, "
+                     f"--head is {full[:12]}; {why}")
+    return fails
 
 
 def new_failure_fails(vrows, frows):
@@ -1022,12 +1273,14 @@ def post_merge_fails(repo, head, base, merged, plan_path):
 # ---- the checks -----------------------------------------------------------------------------
 
 def check(plan_text, body, repo=None, tests_commit=None, head="HEAD", decisions=None,
-          notes=None, base=None, ticket=None, written_under=None, merged=None, plan_path=None):
+          notes=None, base=None, ticket=None, written_under=None, merged=None, plan_path=None,
+          tickets=TICKETS):
     """FAIL lines for a body against its plan ending (a brief, or a ticket: trivial mode).
     decisions: a decisions.md's text beside the brief (M1); notes: a list that receives the
     `not applicable (…)` and `NOT RUN` lines; base: P9's base ref; ticket: the ticket id (a
     brief's header names it otherwise); written_under: the record's format, (major, minor);
-    merged: the PR's merge commit (P16); plan_path: the brief's file, for P16 with repo."""
+    merged: the PR's merge commit (P16); plan_path: the brief's file, for P16 with repo;
+    tickets: the tickets folder, a path from repo's root (P14)."""
     fails = []
     notes = [] if notes is None else notes
 
@@ -1058,10 +1311,11 @@ def check(plan_text, body, repo=None, tests_commit=None, head="HEAD", decisions=
     ver = written_under or rec.version
     ticket = ticket or rec.ticket
     young = {c: too_young(c, ver) for c in SINCE}
-    brief_only = ("M1", "M1r", "P11", "P12") + (("P16",) if repo else ())
+    brief_only = ("M1", "M1r", "M1c", "P11", "P12") + (("P16", "P4p") if repo else ())
     notes += [young[c] for c in ("P4t", "P7", "M1", "P10", "M1r", "P11", "P12", "P13", "P14",
-                                 "P15", "P16") if young[c] and (c != "P4t" or rec.trivial)
-              and (c not in brief_only or not rec.trivial) and (c != "P16" or repo)]
+                                 "P15", "P16", "M1c", "P3s", "P4p")
+              if young[c] and (c != "P4t" or rec.trivial)
+              and (c not in brief_only or not rec.trivial) and (c not in ("P16", "P4p") or repo)]
     drows, frows = [], []  # [(lineno, named ids, label)], [(lineno, cells, label)]
 
     for name in ("Decisions", "Findings"):
@@ -1104,6 +1358,22 @@ def check(plan_text, body, repo=None, tests_commit=None, head="HEAD", decisions=
                 if len(got) != 1:
                     fail("P3", f"line {k + 1}", f"DECLINE carries {len(got)} reasons "
                          f"{got or ''} (exactly one of {', '.join(REASONS)})")
+                elif got == ["style"] and not young["P3s"]:
+                    row = " ".join(c)
+                    words = re.search(r"\bbefore\b", row, re.I) and \
+                        re.search(r"\bafter\b", row, re.I)
+                    # a span of white space, or a reason in any case or with punctuation
+                    # (`style:`, `Style.`), is no pasted reading
+                    pasted = [x for x in spans_list(" ".join(c[2:])) if x.strip() and
+                              re.sub(r"[\W_]+", "-", x.lower()).strip("-") not in REASONS]
+                    if not (NO_INPUT.search(row) or words and len(pasted) >= 2):
+                        lack = ([] if words else ["the words `before` and `after`"]) + (
+                            [] if len(pasted) >= 2 else
+                            [f"two pasted readings (code spans other than the reason; it holds "
+                             f"{len(pasted)})"])
+                        fail("P3", f"line {k + 1}", "a `style` DECLINE holds neither the words "
+                             "`names no input` (prose) nor the finding's reproduction pasted "
+                             f"before and after: it lacks {' and '.join(lack)}")
             if name == "Decisions" and not (rec.trivial and young["P4t"]):
                 named = ids_in(c[0]) | ids_in(c[2]) | ({lead_id(c[0])} - {None})
                 where = ("`unruled:` line of the plan note" if lab == "DEFAULT" else
@@ -1112,8 +1382,19 @@ def check(plan_text, body, repo=None, tests_commit=None, head="HEAD", decisions=
                 if not named:
                     fail("P4", f"line {k + 1}", f"{lab} row names no id: {c[0][:60]!r}")
                 elif not named & rec.known(lab):
+                    hint = (" (a RULING asked at this stop: give it a §9 row whose \"whose "
+                            "ruling\" cell reads `pending`)") if lab == "RULING" and \
+                        not rec.trivial else ""
                     fail("P4", f"line {k + 1}", f"{lab} row's ids {sorted(named)} are in no "
-                         f"{where}")
+                         f"{where}{hint}")
+
+    # P4 before the pull request opens (--repo): a stop row that still reads `pending`
+    if repo and not rec.trivial and not young["P4p"]:
+        for n, (k, c, kind) in enumerate(rec.s9_cells):  # s9_rows holds the same rows' ids
+            if kind == "stop" and re.match(r"^\W*pending\b", c[2], re.I):
+                for i in sorted(rec.s9_rows[n][1]):
+                    fail("P4", f"§9 line {k + 1}", f"{i} still reads `pending`: record whose "
+                         "ruling it is before the pull request opens")
 
     # P5
     if "Unreviewed since the last lane" in by:
@@ -1218,7 +1499,8 @@ def check(plan_text, body, repo=None, tests_commit=None, head="HEAD", decisions=
     if not young["P13"]:
         fails += ticket_row_fails(frows, ticket, rec, decision_ids, repo, head, base, notes)
     if not young["P14"]:
-        fails += head_fails(vlines, repo, head, notes)
+        plans = plans_folder(repo, plan_path, rec.trivial) if repo else "docs/plans"
+        fails += head_fails(vlines, repo, head, notes, rec, plans, tickets)
     if not young["P15"]:
         fails += new_failure_fails(vrows, frows)
 
@@ -1252,17 +1534,31 @@ def check(plan_text, body, repo=None, tests_commit=None, head="HEAD", decisions=
         good, bad = decisions_lines(decisions)
         dlines = decisions.splitlines()
         for k, i, kind in good:
-            if kind == "RULING" and run_only(dlines[k]):
+            if kind == "RULING" and run_only(dlines[k], not young["M1c"]):
                 fail("M1", f"decisions.md:{k + 1}", f"{i} RULING is answered only by the run "
                      "invocation: the go never answers a RULING")
         for k, l in bad:
             fail("M1", f"decisions.md:{k + 1}", f"not `<date> | <id> RULING|DEFAULT | <decision> "
                  f"| <why>` (one id): {norm(l)[:70]!r}")
-        dkind = {}
+        # pairs: before 0.12, ids whose DEFAULT line is followed by the RULING that answered it
+        # pairs: {id: whether the RULING took the recommendation}; such a pair reads as DEFAULT,
+        # any other pair as RULING
+        dkind, pairs, lines_of = {}, {}, {}
         for k, i, kind in good:
-            if i in dkind:
+            if i in pairs:
+                fail("M1", f"decisions.md:{k + 1}", f"{i} has a third line")
+            elif i in dkind and dkind[i] == "DEFAULT" and kind == "RULING" and \
+                    lines_of[i] == 1:
+                if young["M1c"]:
+                    pairs[i] = took_reco(dlines[k])  # 0.11: an explicit answer to the DEFAULT
+                    dkind[i] = "DEFAULT" if pairs[i] else "RULING"
+                else:
+                    fail("M1", f"decisions.md:{k + 1}", f"{i} has a second line: a RULING that "
+                         f"changes a DEFAULT takes a new id and carries `reverses {i}`")
+            elif i in dkind:
                 fail("M1", f"decisions.md:{k + 1}", f"{i} has a second line")
             dkind.setdefault(i, kind)
+            lines_of[i] = lines_of.get(i, 0) + 1
         want = {}
         for _k, ids, kind in rec.s9_rows:
             for i in ids:
@@ -1275,9 +1571,23 @@ def check(plan_text, body, repo=None, tests_commit=None, head="HEAD", decisions=
                 fail("M1", "decisions.md", f"{i} ({kind}, §9 or `unruled:`) has no line")
             elif dkind[i] != kind:
                 fail("M1", "decisions.md", f"{i} is {dkind[i]} there, {kind} in the brief")
+        stops = {i for _k, ids, kind in rec.s9_rows if kind == "stop" for i in ids}
         for i in sorted(set(dkind) - set(want) - rec.authority):
-            fail("M1", "decisions.md", f"{i} is in no §9 row, `unruled:` line or authority "
-                 "clause")
+            asked = rec.whose_kind.get(i, set())  # the kinds of the §9 rows that name the ask
+            if i in stops:
+                fail("M1", "decisions.md", f"{i}'s §9 row still reads `pending` (or `ruled in`): "
+                     "a stop row has no line")
+            elif not asked:
+                fail("M1", "decisions.md", f"{i} is in no §9 row, \"whose ruling\" cell, "
+                     "`unruled:` line or authority clause")
+            elif dkind[i] in asked or pairs.get(i):
+                pass  # the ask of a row of its kind; a pair that took the recommendation is both
+            elif dkind[i] == "DEFAULT":
+                fail("M1", "decisions.md", f"{i} is DEFAULT there; a §9 row names it as whose "
+                     "ruling")
+            else:
+                fail("M1", "decisions.md", f"{i} is RULING there; the §9 row that names it is "
+                     "marked `default`")
         if not young["M1r"]:
             for k, i, kind in good:
                 rest = dlines[k].split(" | ", 2)[2]
@@ -1288,6 +1598,18 @@ def check(plan_text, body, repo=None, tests_commit=None, head="HEAD", decisions=
                 if kind == "RULING" and not re.match(r"\s*(?:[A-Z]|-)(?![\w-])", rest):
                     fail("M1", f"decisions.md:{k + 1}", f"{i} RULING's decision does not open "
                          "with the letter chosen (`-` for none)")
+                if kind == "RULING" and not young["M1c"] and not CLAUSE.search(rest):
+                    fail("M1", f"decisions.md:{k + 1}", f"{i} RULING carries no `clause <n>` "
+                         "(each clause of asks.md that applies, `-` when only a step names the "
+                         "ruling)")
+                for m in (CLAUSE_N.finditer(rest) if kind == "RULING" and not young["M1c"]
+                          else ()):
+                    if int(m.group(1)) > CLAUSES:
+                        fail("M1", f"decisions.md:{k + 1}", f"clause {m.group(1)} names no "
+                             f"clause of asks.md (1 to {CLAUSES})")
+                if kind == "DEFAULT" and not young["M1c"] and not RISK.search(rest):
+                    fail("M1", f"decisions.md:{k + 1}", f"{i} DEFAULT carries no `risk low`, "
+                         "`risk medium` or `risk high` (your estimate that the human changes it)")
                 for m in re.finditer(r"(?<![\w-])reverses\s+(\S+)", rest):
                     j = slot_id(m.group(1))
                     if j is None:
@@ -1299,7 +1621,7 @@ def check(plan_text, body, repo=None, tests_commit=None, head="HEAD", decisions=
                 labs = {lab for _k, named, lab in drows if i in named}
                 if not labs:
                     fail("M1", "body", f"{i} ({dkind[i]} in decisions.md) has no Decisions row")
-                elif dkind[i] not in labs:
+                elif dkind[i] not in labs and not (pairs.get(i) and labs & {"RULING", "DEFAULT"}):
                     fail("M1", "body", f"{i} is {dkind[i]} in decisions.md, "
                          f"{'/'.join(sorted(labs))} in the Decisions table")
 
@@ -1360,6 +1682,16 @@ def counts(body):
     return out
 
 
+def p14_tickets(folder):
+    """--tickets as a path from the repository's root (`./tickets/` reads `tickets`)."""
+    if folder is None:
+        return TICKETS
+    got = posixpath.normpath(folder) if folder else "."
+    if got == "." or got == ".." or got.startswith(("/", "../")):
+        raise Unusable(f"--tickets needs a folder inside --repo, not {folder!r}")
+    return got
+
+
 def pop_opts(args, flags):
     """{flag: value} taken out of args (in place)."""
     opts = {}
@@ -1405,7 +1737,7 @@ def run(argv):
             return 0
         opts = {"--head": "HEAD"}
         opts.update(pop_opts(args, ("--repo", "--tests-commit", "--head", "--base", "--merged",
-                                    "--written-under")))
+                                    "--written-under", "--tickets")))
         if len(args) != 2 or any(a.startswith("-") for a in args):
             print(__doc__.split("\n\n")[1], file=sys.stderr)
             return 2
@@ -1419,7 +1751,7 @@ def run(argv):
         notes = []
         fails = check(plan, body, opts.get("--repo"), opts.get("--tests-commit"), opts["--head"],
                       decisions, notes, opts.get("--base"), ticket, opts.get("--written-under"),
-                      opts.get("--merged"), args[0])
+                      opts.get("--merged"), args[0], p14_tickets(opts.get("--tickets")))
     except Unusable as e:
         print(f"UNUSABLE: {e}")
         return 2

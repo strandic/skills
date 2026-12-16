@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """freeze_check.py — plan step 5's mechanical freeze conditions (the rest stay in plan step 5).
 
-    freeze_check.py <plan.md> [--listing FILE] [--repo DIR] [--ticket FILE] [--written-under X.Y]
+    freeze_check.py <plan.md> [--listing FILE] [--lessons FILE] [--repo DIR] [--ticket FILE]
+                    [--written-under X.Y]
     freeze_check.py <ticket.md> [--written-under X.Y]   (trivial: F10 on the latest `## Plan` note)
 
 Prints one line per failure, `FAIL <check-id> <where>: <what>`, then `PASS` or `FAIL (<n>)`.
@@ -34,21 +35,53 @@ Checks (each is a reading, never a judgement):
      `<line>: - Lesson (<tag>): …` (a lessons file of `- Lesson (<tag>): …` lines, numbered by grep -n).
      The listing may be empty only when the header says `Lessons read: none`; an empty listing
      otherwise FAILs, naming it (a listing in another format reads empty, never PASS).
+     From 0.12, an empty listing is also read against the lessons file: the one given with
+     --lessons, else `lessons.md` in the folder that holds the brief's folder, when it exists.
+     The marker is a line starting `## RETRO`. When that file holds a lesson line after its
+     last marker (from the top when there is none), F9 FAILs, and `Lessons read: none` does
+     not excuse it. The FAIL line names the file, the count of lesson lines, the line number
+     of the first, and whether a marker was found. It gives two causes: the listing command
+     does not match the file's line form, or the listing read another copy of the file (pass
+     --lessons with the file the listing read). A lesson line is a list item at any depth
+     (any run of spaces or tabs before the marker) whose text opens with the word Lesson (any
+     case, bold or not) or with a date, YYYY-MM-DD. A heading is none, and neither is a
+     marker's own summary line (`- Lessons: <n> …`, `- Adopted: …`). So a marker's summary
+     lines must not open with a date or the word Lesson, or they count as lessons. A line
+     inside a fenced code block is no list item and no marker: a fenced lesson is not counted,
+     and a fenced `## RETRO` line is an example. Three or more backticks or tildes open a
+     block, the same character in at least that number closes it, and a run of backticks with
+     another backtick on its line is inline code. An opening line that nothing closes fences
+     nothing, so a stray fence line never hides the marker or the lessons after it.
+     A lesson in any other form is not seen here. Without --listing the file is not read.
   F10 every `unruled:` line reads `unruled: none` or `unruled: <id> <item> — default <x>`, one
-     id per line in check_pr.py's grammar, with a `> **What this is about:**` blockquote above it
-     in its `## ` section; its id is no RULING (`unruled:` holds DEFAULTs only): not labelled
+     id per line in check_pr.py's grammar, with a `> **What this is about:**` blockquote above
+     it in its `## ` section; its id is no RULING (`unruled:` holds DEFAULTs only): not labelled
      RULING on that line, by a question line `**<id>** … RULING` in an `## Ask` section of the
-     same file, or by decisions.md beside the brief. On a ticket (no `## N.` section, a `## Plan`
-     note) only F10 runs, on the latest `## Plan` note; F1–F9 and F11–F13 print `not applicable
-     (trivial)`. With --ticket (house rules may put the plan ending's `unruled:` lines on the
-     ticket, not in the brief) F10 also reads that ticket's latest `## Plan` note, through the
-     `## Ask … · plan-ending` sections right after it, its failures printed as `FAIL F10 ticket
-     line <n>`; an id the ticket's `## Ask` sections label RULING is a RULING on the brief's
-     lines too, and F11 knows the note's `unruled:` ids. A --ticket file with no `## Plan` note
-     is unusable (exit 2); the flag goes with a brief, never with a ticket as the first file; a
-     pre-v0.9 brief does not read it. When F10 found no `unruled:` line to read (none in the
-     brief with no --ticket; none in the brief or the note with it) it prints `F10 not checked:
-     …`: PASS then says nothing about F10.
+     same file, or by decisions.md beside the brief. In a record written before 0.12, an
+     explicit go to a DEFAULT was written as a RULING line under the same id. So an id whose
+     first line in decisions.md is a DEFAULT stays a default when the RULING line that follows
+     took the recommendation, and is a RULING when it did not. The RULING line took it when it
+     carries no reco field (a record older than 0.11), or when its decision letter equals its
+     reco letter. A `-` equals a `-`: a go to a default with no lettered options wrote
+     `- <the default>; reco -`. Any other pair did not take it: `B … reco A`, `B … reco -`,
+     `- … reco A`. The reco field is the word reco (any case), spaces, an optional `:` or `(`,
+     then one letter or `-` (`reco A`, `reco a`, `reco: A`, `reco (A)`). The decision letter
+     opens the decision cell, after optional spaces and `*`, `_`, `(`, `[`: an upper-case letter
+     or `-` followed by no letter and no digit (`A: wood`, `**A** wood`, `_A_ wood`, `(A) wood`,
+     `- nothing`), or a lower-case letter followed by `:`, `)`, `.` or `]` (`a: wood`,
+     `a) wood`, `a. wood`, `[a] wood`). A cell that opens with a plain word has no letter, so a line
+     with a reco field and such a cell did not take it. Letters are compared without case. An id
+     whose first or only line is a RULING fails in every format. On a ticket (no `## N.`
+     section, a `## Plan` note) only F10 runs, on the latest `## Plan` note; F1–F9 and F11–F13
+     print `not applicable (trivial)`. With --ticket (house rules may put the plan ending's
+     `unruled:` lines on the ticket, not in the brief) F10 also reads that ticket's latest
+     `## Plan` note, through the `## Ask … · plan-ending` sections right after it, its failures
+     printed as `FAIL F10 ticket line <n>`; an id the ticket's `## Ask` sections label RULING is
+     a RULING on the brief's lines too, and F11 knows the note's `unruled:` ids. A --ticket file
+     with no `## Plan` note is unusable (exit 2); the flag goes with a brief, never with a
+     ticket as the first file; a pre-v0.9 brief does not read it. When F10 found no `unruled:`
+     line to read (none in the brief with no --ticket; none in the brief or the note with it) it
+     prints `F10 not checked: …`: PASS then says nothing about F10.
   F11 with a decisions.md beside the brief: each line dated on or before the freeze (the latest
      `planned`/`refreshed` date of the header) has its id in a §9 row, an `unruled:` line or the
      authority clause (check_pr.py's M1 reading of both files; in that clause `DF1 to DF6` is a
@@ -65,7 +98,11 @@ Checks (each is a reading, never a judgement):
 
 Format versions (check_pr.py's docstring): a header naming `skill … 0.8.x`, or --written-under
 0.8, prints `F10 not applicable (pre-v0.9 format)` and the same for F11; a format before 0.11
-prints `F12 not applicable (pre-v0.11 format)` and the same for F13.
+prints `F12 not applicable (pre-v0.11 format)` and the same for F13. Two readings start at
+0.12 and print nothing on an older record, which reads as before: F9's reading of the lessons
+file, and F10's RULING line after a DEFAULT of the same id (before 0.12, a default when it
+took the recommendation or carries no reco). A record
+with no version in its header and no --written-under reads under the current format.
 """
 import ast
 import re
@@ -604,7 +641,9 @@ def decisions_of(b):
         raise Unusable(f"cannot read {p}: {e}") from e
 
 
-SINCE = {"F12": (0, 11), "F13": (0, 11)}  # the format each younger check came with (docstring)
+# The format each younger check or reading came with (docstring). "F9 lessons" and "F10 go":
+# readings of F9 and F10 that start at 0.12; an older record reads as it did.
+SINCE = {"F12": (0, 11), "F13": (0, 11), "F9 lessons": (0, 12), "F10 go": (0, 12)}
 
 
 def too_young(cid, ver):
@@ -613,6 +652,112 @@ def too_young(cid, ver):
     if ver and ver < since:
         return f"{cid} not applicable (pre-v{since[0]}.{since[1]} format)"
     return None
+
+
+def older(cid, ver):
+    """True when the record's format (ver) predates the check or reading cid; an unknown
+    format reads under the current one."""
+    return bool(ver and ver < SINCE[cid])
+
+
+LESSON_LINE = re.compile(
+    r"^[ \t]*(?:[-*+]|\d+[.)])\s+(?:\*\*|__)?\s*"
+    r"(?:lesson|\d{4}-\d{2}-\d{2})(?:\b|(?=__(?!\w)))(.*)$", re.I)
+
+
+FENCE = re.compile(r"[ \t]*(`{3,}|~{3,})(.*)$")
+
+
+def unfenced(lines):
+    """[(index from 0, line)] of the lines outside fenced code blocks. A fenced block is an
+    opening line, the next line that closes it, and the lines between them. A line opens one
+    with three or more backticks or tildes (spaces or tabs before them allowed); a run of
+    backticks with another backtick later on its line is inline code and opens nothing. A line
+    closes it with the same character, at least as many of them, and nothing after but spaces.
+    An opening line that no later line closes fences nothing and is read as plain text. Markdown
+    would read the rest of the file as code; here a stray fence line never hides what follows
+    it, a marker included."""
+    marks = [FENCE.match(line) for line in lines]
+
+    def closes(m, char, size):
+        return m and m.group(1)[0] == char and len(m.group(1)) >= size and not m.group(2).strip()
+
+    # ahead[char][k]: the longest closing line of that character at index k or after it
+    ahead = {char: [0] * (len(lines) + 1) for char in "`~"}
+    for k in range(len(lines) - 1, -1, -1):
+        for char, row in ahead.items():
+            row[k] = max(len(marks[k].group(1)) if closes(marks[k], char, 3) else 0, row[k + 1])
+    out, k = [], 0
+    while k < len(lines):
+        m = marks[k]
+        char, size = (m.group(1)[0], len(m.group(1))) if m else ("", 0)
+        if m and not (char == "`" and "`" in m.group(2)) and ahead[char][k + 1] >= size:
+            k += 1
+            while not closes(marks[k], char, size):  # ahead says one comes
+                k += 1
+        else:
+            out.append((k, lines[k]))
+        k += 1
+    return out
+
+
+def has_marker(text):
+    """True when a line outside fenced blocks starts `## RETRO`."""
+    return any(line.startswith("## RETRO") for _k, line in unfenced(text.splitlines()))
+
+
+def lesson_lines(text):
+    """(line number from 1, line) of each lesson of a lessons file. Only the lines after its
+    last line starting `## RETRO` are read; all of them when there is none. A lesson is a list
+    item, at any depth (spaces or tabs before the marker), whose text opens with the word
+    Lesson (any case, bold or not) or with a date, and holds more than that. A heading is no
+    lesson, and neither is a marker's own summary line such as `- Lessons: <n> …`. A line
+    inside a fenced code block (unfenced) is no list item and no marker: a fenced lesson is
+    not counted, and a fenced `## RETRO` line is an example, not the marker."""
+    plain = unfenced(text.splitlines())
+    marks = [k for k, line in plain if line.startswith("## RETRO")]
+    start = marks[-1] + 1 if marks else 0
+    return [(k + 1, line) for k, line in plain if k >= start
+            and (m := LESSON_LINE.match(line)) and m.group(1).strip(" \t*_:.")]
+
+
+# The reco field and the decision letter of a decisions.md RULING line (took_reco).
+RECO = re.compile(r"(?<![\w-])(?i:reco)(?:\s+|\s*[:(]\s*)([A-Za-z]|-)(?![\w-])")
+CHOSEN = re.compile(r"[\s*_(\[]*(?:([A-Z]|-)(?![^\W_])|([a-z])(?=[:).\]]))")
+
+
+def took_reco(line):
+    """True when a decisions.md RULING line took the recommendation. It took it when it
+    carries no reco field (a record older than 0.11), or when its decision letter equals its
+    reco letter. A `-` equals a `-`: a go to a default with no lettered options. Any other
+    line did not take it, and neither did a line with a reco field and no decision letter.
+    The reco field is the word reco (any case), spaces, an optional `:` or `(`, then one
+    letter or `-`: `reco A`, `reco a`, `reco: A`, `reco (A)`. The decision letter opens the
+    decision cell, after optional spaces and `*`, `_`, `(`, `[`. It is an upper-case letter
+    or `-` followed by no letter and no digit (`A: wood`, `**A** wood`, `_A_ wood`,
+    `(A) wood`, `- nothing`), or a lower-case letter followed by `:`, `)`, `.` or `]`
+    (`a: wood`, `a) wood`, `a. wood`, `[a] wood`). A cell that opens with a plain word has no
+    letter.
+    Letters are compared without case. check_pr.py keeps its own helper for this reading."""
+    rest = line.split(" | ", 2)[2]
+    reco = RECO.search(rest)
+    if not reco:
+        return True
+    chosen = CHOSEN.match(rest.split(" | ")[0])
+    letter = chosen and (chosen.group(1) or chosen.group(2))
+    return bool(letter) and letter.upper() == reco.group(1).upper()
+
+
+def lessons_of(b, lessons=None):
+    """(path, text) of the lessons file F9 reads beside an empty listing: the --lessons file,
+    else lessons.md in the folder that holds the brief's folder; None when neither is there."""
+    p = Path(lessons) if lessons is not None else b.path.resolve().parent.parent / "lessons.md"
+    if lessons is None and not p.is_file():
+        return None
+    try:
+        return p, p.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        raise Unusable(f"cannot read lessons file {p}: {e}") from e
 
 
 def gate_rules(b):
@@ -712,8 +857,9 @@ def before_merge_fails(b):
             if k not in inside and (m := BEFORE_MERGE.search(line))]
 
 
-def check(b, listing=None, repo=None, written_under=None, ticket=None):
-    """ticket: the text of the ticket that holds the plan ending (--ticket), or None."""
+def check(b, listing=None, repo=None, written_under=None, ticket=None, lessons=None):
+    """ticket: the text of the ticket that holds the plan ending (--ticket), or None;
+    lessons: the path given with --lessons, or None."""
     fails = []
     young = check_pr.too_young("M1", written_under or check_pr.header_version(b.header))
     young = young and young.replace("M1", "F10")
@@ -866,7 +1012,21 @@ def check(b, listing=None, repo=None, written_under=None, ticket=None):
                        if (m := re.match(r"^\s*\d+:\s*- Lesson \(([^)]+)\)", l)))
         if not tags and listing.strip():
             raise Unusable("--listing holds no `N: - Lesson (tag): …` line")
-        if not listing.strip() and not re.search(r"Lessons read:\s*none\b", b.header, re.I):
+        found = None
+        if not listing.strip() and not older("F9 lessons", ver):
+            kept = lessons_of(b, lessons)
+            found = kept and (kept[0], lesson_lines(kept[1]))
+        if found and found[1]:
+            mark = (", after its last line starting `## RETRO`"
+                    if has_marker(kept[1]) else
+                    "; no line starting `## RETRO` was found, so the lessons were read from the "
+                    "top (the marker F9 reads is a line starting `## RETRO`)")
+            fail("F9", "--listing", f"empty input (0 lines) while {found[0]} holds "
+                 f"{len(found[1])} lesson line(s), the first at line {found[1][0][0]}{mark}. "
+                 "Either the listing command does not match the file's line form, or the "
+                 "listing read another copy of the file (pass --lessons with the file the "
+                 "listing read). `Lessons read: none` does not excuse it")
+        elif not listing.strip() and not re.search(r"Lessons read:\s*none\b", b.header, re.I):
             fail("F9", "--listing", "empty input (0 lines): the lessons listing may be empty only "
                  "when the header says `Lessons read: none`")
         for tag, want in sorted(tags.items()):
@@ -887,6 +1047,16 @@ def check(b, listing=None, repo=None, written_under=None, ticket=None):
         fails += [young, young.replace("F10", "F11")]
         return fails
     rulings = {i for _k, i, kind in good if kind == "RULING"}
+    if older("F10 go", ver):
+        # before 0.12 an explicit go to a DEFAULT was written as a RULING line under the same
+        # id: an id whose first line is a DEFAULT stays a default when its RULING line took
+        # the recommendation (took_reco: its letter equals its reco, `-` equals `-`, or it
+        # carries no reco: a record older than 0.11)
+        first, dlines = {}, (decisions or "").splitlines()
+        for _k, i, kind in good:
+            first.setdefault(i, kind)
+        rulings = {i for k, i, kind in good if kind == "RULING"
+                   and (first[i] == "RULING" or not took_reco(dlines[k]))}
     note = None
     if ticket is not None:
         try:
@@ -941,7 +1111,7 @@ def run(argv):
         print("class words: " + ", ".join(CLASS_WORDS))
         return 0
     opts = {}
-    for flag in ("--listing", "--repo", "--ticket", "--written-under"):
+    for flag in ("--listing", "--lessons", "--repo", "--ticket", "--written-under"):
         if flag in args:
             k = args.index(flag)
             if k + 1 >= len(args):
@@ -986,7 +1156,7 @@ def run(argv):
                 ticket = Path(opts["--ticket"]).read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError) as e:
                 raise Unusable(f"cannot read ticket: {e}") from e
-        fails = check(b, listing, opts.get("--repo"), ver, ticket)
+        fails = check(b, listing, opts.get("--repo"), ver, ticket, opts.get("--lessons"))
     except Unusable as e:
         print(f"UNUSABLE: {e}")
         return 2
