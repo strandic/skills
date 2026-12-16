@@ -6,15 +6,20 @@
 Writes one throwaway skill per load path (the files that path reads, concatenated);
 `plugin details` prints each one's on-invoke tokens. The retro reports these before and after.
 <out dir> is a new or empty folder, or this script's own earlier output: any other is refused.
+A listed file the skill folder does not hold (asks.md, in a version before 0.12) is left out
+and named on stderr, one line per file with the paths that list it; the exit stays 0.
 """
 import json, os, shutil, sys
 
 PATHS = {  # load path -> files read on it, per SKILL.md's Dispatch
-    'plan-brief': ['SKILL.md', 'plan.md', 'spike.md', 'brief-template.md', 'lanes.md'],
-    'plan-questions': ['SKILL.md', 'plan.md', 'brief-template.md', 'spike.md', 'lanes.md'],
-    'interview-brief': ['SKILL.md', 'interview.md', 'plan.md', 'spike.md', 'brief-template.md', 'lanes.md'],
-    'run': ['SKILL.md', 'run.md', 'brief-template.md', 'plan.md', 'lanes.md'],
+    'plan-brief': ['SKILL.md', 'plan.md', 'spike.md', 'brief-template.md', 'lanes.md', 'asks.md'],
+    'plan-questions': ['SKILL.md', 'plan.md', 'brief-template.md', 'spike.md', 'lanes.md',
+                       'asks.md'],
+    'interview-brief': ['SKILL.md', 'interview.md', 'plan.md', 'spike.md', 'brief-template.md',
+                        'lanes.md', 'asks.md'],
+    'run': ['SKILL.md', 'run.md', 'brief-template.md', 'plan.md', 'lanes.md', 'asks.md'],
     'retro': ['SKILL.md', 'retro.md'],
+    'trivial': ['SKILL.md', 'plan.md', 'run.md'],  # plan, then run.md on the go; no asks.md
 }
 
 USAGE = 'usage: python3 scripts/size_paths.py <skill dir> <out dir>'
@@ -66,6 +71,13 @@ try:  # every path's text is read before anything is replaced
 except (OSError, UnicodeDecodeError, IndexError) as e:
     refuse(f'{src} cannot be read as a skill ({type(e).__name__}): SKILL.md needs its front '
            'matter, and every file must be UTF-8')
+missing = {}  # a listed file the skill folder does not hold -> the paths that list it
+for name, files in PATHS.items():
+    for f in files:
+        if not os.path.exists(os.path.join(src, f)):
+            missing.setdefault(f, []).append(name)
+for f, names in missing.items():
+    print(f'left out, not in the skill folder: {f} ({", ".join(names)})', file=sys.stderr)
 if not replaceable(out):
     refuse(f'{out} exists and this script did not make it, or something was added to it '
            '(give a new or empty folder)')

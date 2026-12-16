@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SCRIPT = fileURLToPath(new URL('../size_paths.py', import.meta.url));
-const PATHS = ['interview-brief', 'plan-brief', 'plan-questions', 'retro', 'run'];
+const PATHS = ['interview-brief', 'plan-brief', 'plan-questions', 'retro', 'run', 'trivial'];
 
 /** A temporary folder holding a small skill; removed when the test ends. */
 function fixture(t) {
@@ -39,6 +39,44 @@ test('writes one throwaway skill per load path into a new folder', (t) => {
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(readdirSync(join(out, 'skills')).sort(), PATHS);
   assert.match(r.stdout, /plan-brief \d+ words/);
+});
+
+const text = (out, name) => readFileSync(join(out, 'skills', name, 'SKILL.md'), 'utf8');
+
+test('a trivial ticket reads SKILL.md, plan.md and run.md', (t) => {
+  const { root, src } = fixture(t);
+  const out = join(root, 'out');
+  assert.equal(run(src, out).status, 0);
+  const trivial = text(out, 'trivial');
+  for (const f of ['plan.md', 'run.md']) assert.match(trivial, new RegExp(`# ${f}`));
+  assert.match(trivial, /Stir the stew\./);
+  assert.doesNotMatch(trivial, /# retro\.md/);
+});
+
+test('asks.md is counted on the plan and run paths when the skill holds it', (t) => {
+  const { root, src } = fixture(t);
+  writeFileSync(join(src, 'asks.md'), '# asks.md\nWait for the cook.\n');
+  const out = join(root, 'out');
+  const r = run(src, out);
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stderr, /asks\.md/);
+  for (const name of ['plan-brief', 'plan-questions', 'interview-brief', 'run']) {
+    assert.match(text(out, name), /Wait for the cook\./, name);
+  }
+  for (const name of ['retro', 'trivial']) assert.doesNotMatch(text(out, name), /Wait for the cook/, name);
+});
+
+test('a listed file the skill does not hold is left out and named on stderr', (t) => {
+  const { root, src } = fixture(t);
+  const out = join(root, 'out');
+  const r = run(src, out);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /^left out, not in the skill folder: asks\.md \(plan-brief, plan-questions, interview-brief, run\)$/m);
+  for (const f of ['spike.md', 'brief-template.md', 'lanes.md', 'interview.md']) {
+    assert.match(r.stderr, new RegExp(`^left out, not in the skill folder: ${f.replace('.', '\\.')} \\(`, 'm'), f);
+  }
+  assert.doesNotMatch(r.stderr, /plan\.md|run\.md|SKILL\.md|retro\.md/);
+  assert.deepEqual(readdirSync(join(out, 'skills')).sort(), PATHS);
 });
 
 test('replaces its own earlier output, and fills an existing empty folder', (t) => {

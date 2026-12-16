@@ -8,6 +8,7 @@ from the lanes.md beside the scripts, so the fixtures follow that file.
 import contextlib
 import importlib.util
 import io
+import json
 import os
 import re
 import shutil
@@ -379,7 +380,7 @@ empty
 
 | finding | label | what was done | why |
 |---|---|---|---|
-| (review) the lid rattles | DECLINE | — | `style`: a sound, not a spill |
+| (review) the lid rattles | DECLINE | — | `style`: a sound; before `2 dB` · after `2 dB` |
 | (plan) `handle.py:-` the handle burns | TICKET | `soup-3` | outside the pot |
 
 ## Follow-up
@@ -430,7 +431,8 @@ class CheckPr(unittest.TestCase):
         self.assertRedGreen("P2", GOOD_BODY.replace("they didn't strike it.", "nobody minded."))
         bullets = GOOD_BODY.replace(
             "| finding | label | what was done | why |\n|---|---|---|---|\n"
-            "| (review) the lid rattles | DECLINE | — | `style`: a sound, not a spill |\n"
+            "| (review) the lid rattles | DECLINE | — | `style`: a sound; "
+            "before `2 dB` · after `2 dB` |\n"
             "| (plan) `handle.py:-` the handle burns | TICKET | `soup-3` | outside the pot |\n",
             "- Corrected (plan): the handle burns.\n")
         self.assertRedGreen("P2", bullets)
@@ -438,9 +440,8 @@ class CheckPr(unittest.TestCase):
 
     def test_p3_labels_and_decline_reasons(self):
         self.assertRedGreen("P3", GOOD_BODY.replace("| DEFAULT | accepted |", "| AGREED | accepted |"))
-        self.assertRedGreen("P3", GOOD_BODY.replace("`style`: a sound, not a spill",
-                                                    "a sound, not a spill"))
-        self.assertRedGreen("P3", GOOD_BODY.replace("`style`: a sound, not a spill",
+        self.assertRedGreen("P3", GOOD_BODY.replace("`style`: a sound;", "a sound;"))
+        self.assertRedGreen("P3", GOOD_BODY.replace("`style`: a sound;",
                                                     "`style`, and `unreachable` too"))
 
     def test_p4_a_decision_the_brief_does_not_record(self):
@@ -700,9 +701,10 @@ class UnruledOnTheBrief(unittest.TestCase):
         self.assertEqual(ids(run_cp(body, plan), "P4"), [])
 
 
-GOOD_DECISIONS = """2026-10-17 | Q1 RULING | A · lid first · reco A | the human: "lid first"
-2026-10-18 | A3 RULING | A · the duplicate test dropped · reco A | one reason to go red
-2026-10-18 | D1 DEFAULT | a glass lid | you can see the soup
+GOOD_DECISIONS = """\
+2026-10-17 | Q1 RULING | A · lid first · reco A | the human: "lid first" · clause 10
+2026-10-18 | A3 RULING | A · the duplicate test dropped · reco A | one reason to go red · clause 14
+2026-10-18 | D1 DEFAULT | a glass lid | you can see the soup · risk low
 """
 
 
@@ -712,7 +714,7 @@ class DecisionsMirror(unittest.TestCase):
 
     def test_m1_a_missing_line_a_kind_mismatch_an_extra_id_a_second_line(self):
         bad = {"missing": GOOD_DECISIONS.replace("2026-10-18 | D1 DEFAULT | a glass lid | you can "
-                                                 "see the soup\n", ""),
+                                                 "see the soup · risk low\n", ""),
                "kind": GOOD_DECISIONS.replace("D1 DEFAULT", "D1 RULING"),
                "extra": GOOD_DECISIONS + "2026-10-19 | X9 DEFAULT | a ladle | spare\n",
                "twice": GOOD_DECISIONS + "2026-10-19 | D1 DEFAULT | glass, again | twice\n",
@@ -726,7 +728,8 @@ class DecisionsMirror(unittest.TestCase):
         plan = GOOD_BRIEF.replace("unruled: none", "> **What this is about:** the spoon.\n\n"
                                                    "unruled: E2 the spoon — default wood")
         self.assertTrue(ids(run_cp(GOOD_BODY, plan, decisions=GOOD_DECISIONS), "M1"))
-        dec = GOOD_DECISIONS + "2026-10-18 | E2 DEFAULT | a wooden spoon | as recommended\n"
+        dec = GOOD_DECISIONS + ("2026-10-18 | E2 DEFAULT | a wooden spoon | as recommended · "
+                                "risk low\n")
         body = GOOD_BODY.replace("| E1: the lid is glass |", "| E2: a wooden spoon | DEFAULT | "
                                  "accepted | as recommended |\n| E1: the lid is glass |")
         self.assertEqual(ids(run_cp(body, plan, decisions=dec), "M1"), [])
@@ -1038,8 +1041,8 @@ class RangesWithMarkup(unittest.TestCase):
     def test_m1_reads_a_bold_range_in_the_authority_clause(self):
         plan = GOOD_BRIEF.replace("authority: the ticket's ruling Q1 (lid first)",
                                   "authority: the ticket's rulings **Q1**–**Q3**")
-        dec = GOOD_DECISIONS + ("2026-10-17 | Q2 RULING | B · a deep pot · reco B | the human: "
-                                "\"deep\"\n")
+        dec = GOOD_DECISIONS + ("2026-10-17 | Q2 RULING | B · a deep pot · reco B · clause 10 | "
+                                "the human: \"deep\"\n")
         self.assertNotEqual(plan, GOOD_BRIEF)
         self.assertEqual(ids(run_cp(GOOD_BODY, plan, decisions=dec), "M1"), [])
 
@@ -1507,6 +1510,50 @@ console.log(crashed.fail ? 'DROPPED: ' + crashed.fail
                          ["kept 1", over, over, "DROPPED: a URL, // or escape sequence appears",
                           "kept 1", free, "kept 1", "kept 1", free, "kept verdict CRASH"])
 
+    def test_check_replay_keeps_a_well_formed_repo_verdict(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        probe = r"""
+const fs = require('fs');
+const src = fs.readFileSync(process.argv[1], 'utf8');
+const a = src.indexOf('const checkReplay = r => {'), z = src.indexOf('\nconst replayChecked');
+const make = new Function('A', src.slice(a, z) + '\nreturn checkReplay');
+const rec = extra => Object.assign({ repo: 'repo-2', record: 'repo-2#3', checker: 'check_pr',
+  verdict: 'PASS', command: 'x' }, extra);
+const run = records => {
+  const out = make({ repos: ['/other/repo-two'], outDir: '/out' })({ records, candidates: [],
+    skipped_repos: [] });
+  console.log(out.fail ? 'DROPPED: ' + out.fail : JSON.stringify(out.records[0]));
+};
+run([rec({ head_verdict: 'P4', repo_verdict: 'P16, P4' })]);
+run([rec({ repo_verdict: 'the clone lacks a row' })]);
+run([rec({ head_verdict: 'the head lacks a row' })]);
+"""
+        r = subprocess.run([node, "-e", probe, str(self.JS)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.stdout.splitlines(), [
+            '{"repo":"repo-2","record":"repo-2#3","checker":"check_pr","verdict":"PASS",'
+            '"head_verdict":"P4","repo_verdict":"P16, P4","command":"check_pr <repo-2#3>"}',
+            "DROPPED: a record repo verdict is not PASS or rule ids",
+            "DROPPED: a record head verdict is not PASS or rule ids"])
+        js = self.js()
+        schema = js[js.index("const REPLAY_CHECKERS"):js.index("const REPLAY_CHECKERS") + 4000]
+        self.assertIn("repo_verdict: { type: 'string'", schema)
+        prompt = norm_ws(js[js.index("You replay the method's own checkers"):
+                            js.index("label: 'replay:checkers'")])
+        self.assertIn("the second pass's reading goes in repo_verdict", prompt)
+
+    def test_the_header_says_the_human_rules_on_the_rulings_and_the_defaults_are_listed(self):
+        js = self.js()
+        header = norm_ws(re.sub(r"(?m)^\s*//", "", js[:js.index("export const meta")]))
+        self.assertNotIn("one question at a time)", header)
+        self.assertIn("The human rules on the RULINGs, asked one at a time; the DEFAULTs are "
+                      "listed", header)
+        retro = norm_ws((HERE / "retro.md").read_text(encoding="utf-8"))
+        self.assertIn("a proposition that changes a numbered ruling, a gate or a pre-registered "
+                      "measure is a RULING", retro)
+
     def test_the_script_runs_end_to_end_with_fake_agents(self):
         node = shutil.which("node")
         if not node:
@@ -1645,7 +1692,8 @@ class GrammarRound11(unittest.TestCase):
         self.assertNotEqual(plan, GOOD_BRIEF)
         body = GOOD_BODY.replace("| E1: the lid is glass | DEFAULT |",
                                  "| D7: a deeper pot | DEFAULT |")
-        dec = GOOD_DECISIONS + "2026-10-17 | D7 DEFAULT | a deeper pot | as recommended\n"
+        dec = GOOD_DECISIONS + ("2026-10-17 | D7 DEFAULT | a deeper pot | as recommended · "
+                                "risk low\n")
         for cid in ("P4", "M1"):
             with self.subTest(cid=cid):
                 self.assertEqual(ids(run_cp(body, plan, decisions=dec), cid), [])
@@ -1885,8 +1933,8 @@ class RulesRound11(unittest.TestCase):
         plan = GOOD_BRIEF.replace(D1_S9, "| D2 | 2026-10-18 | default | §2 2a | thin → thick | it "
                                   "lasts |\n| D3 | 2026-10-18 | default | §2 2a | round → oval | "
                                   "it fits |\n" + D1_S9)
-        dec = GOOD_DECISIONS + ("2026-10-18 | D2 DEFAULT | thick glass | it lasts\n"
-                                "2026-10-18 | D3 DEFAULT | an oval lid | it fits\n")
+        dec = GOOD_DECISIONS + ("2026-10-18 | D2 DEFAULT | thick glass | it lasts · risk low\n"
+                                "2026-10-18 | D3 DEFAULT | an oval lid | it fits · risk low\n")
         body = GOOD_BODY.replace("| D1: a glass lid | DEFAULT |", "| D1–D3: a thick oval glass lid "
                                  "| DEFAULT |")
         self.assertNotEqual(body, GOOD_BODY)
@@ -1912,7 +1960,8 @@ class RulesRound11(unittest.TestCase):
                                   "dropped → kept | a second reason |\n" + D1_S9)
         body = GOOD_BODY.replace("| D1: a glass lid |", "| A4: the duplicate test kept | RULING | "
                                  "kept | a second reason |\n| D1: a glass lid |")
-        line = ("2026-10-19 | A4 RULING | B · the duplicate test kept · reco A · reverses {} | the "
+        line = ("2026-10-19 | A4 RULING | B · the duplicate test kept · reco A · reverses {} · "
+                "clause 5 | the "
                 "human: \"keep it\"\n")
         self.assertEqual(ids(run_cp(body, plan, decisions=GOOD_DECISIONS + line.format("A3")),
                              "M1"), [])
@@ -1986,6 +2035,693 @@ def suite_rule(command, reads, dry):
             "Cannot run: no summary line, read FAIL.")
 
 
+# ---- round 12: a 0.11 default answered as a ruling reads as one decision (R2), clause and risk on
+# decisions.md's lines (R1), a commit inside the plans folder keeps the readings (D2), a `style`
+# decline shows its readings (D7) -----------------------------------------------------------------
+
+class RulesRound12(unittest.TestCase):
+    V11 = GOOD_BRIEF.replace("planned 2026-10-18 at base",
+                             "planned 2026-10-18 (a model; skill 0.11.0) at base").replace(
+        "authority: the ticket's ruling Q1 (lid first)",
+        "authority: the ticket's ruling Q1 (lid first) and defaults DF1 to DF3")
+    # the shape of a 0.11 record: defaults listed at the plan ending, then the owner's "go" on
+    # all of them written as a second line, a RULING, under each id
+    PAIRS = ("".join(f"2026-10-17 | DF{k} DEFAULT | a ladle of size {k} | it fits the pot\n"
+                     for k in (1, 2, 3))
+             + "".join(f"2026-10-17 | DF{k} RULING | - a ladle of size {k}; reco - | the cook: "
+                       "\"go with reco on all defaults\"; the default as written\n"
+                       for k in (1, 2, 3))
+             + "2026-10-18 | D1 RULING | - a glass lid; reco - | the cook: \"go with reco\"\n")
+    CURRENT = V11.replace(" (a model; skill 0.11.0)", "")
+
+    def m1(self, dec, plan=None, body=GOOD_BODY, **kw):
+        return ids(run_cp(body, plan or self.V11, decisions=dec, **kw), "M1")
+
+    def test_the_fixtures(self):
+        self.assertNotEqual(self.V11, GOOD_BRIEF)
+        self.assertEqual(cp.brief_records(self.V11).version, (0, 11))
+        self.assertIsNone(cp.brief_records(self.CURRENT).version)
+        self.assertIn("DF3", cp.brief_records(self.CURRENT).authority)
+
+    # R2: under 0.11, a DEFAULT line then one RULING line of its id is one decision
+    def test_m1_v011_a_default_then_its_ruling_is_one_decision(self):
+        dec = GOOD_DECISIONS + self.PAIRS
+        self.assertEqual(self.m1(dec), [])
+        ruled = GOOD_BODY.replace("| D1: a glass lid | DEFAULT |", "| D1: a glass lid | RULING |")
+        self.assertNotEqual(ruled, GOOD_BODY)
+        self.assertEqual(self.m1(dec, body=ruled), [], "the body's row may carry either label")
+        self.assertEqual(self.m1(dec, written_under=(0, 10)), [])
+        kind = self.m1(dec.replace("D1 DEFAULT | a glass lid", "D1 RULING | A · a glass lid "
+                                   "· reco A"))
+        self.assertTrue(kind, "RULING then RULING")
+
+    def test_m1_v012_the_pair_fails_and_says_what_to_do(self):
+        fails = self.m1(GOOD_DECISIONS + self.PAIRS, self.CURRENT)
+        want = ("D1 has a second line: a RULING that changes a DEFAULT takes a new id and carries "
+                "`reverses D1`")
+        self.assertTrue([f for f in fails if f.endswith(want)], fails)
+        self.assertEqual(len([f for f in fails if "second line" in f]), 4, fails)
+
+    def test_m1_any_other_second_line_fails_in_every_format(self):
+        extra = {"RULING then RULING": "2026-10-19 | Q1 RULING | A · lid first · reco A | the "
+                                       "cook: \"again\" · clause 5\n",
+                 "DEFAULT then DEFAULT": "2026-10-19 | D1 DEFAULT | glass, again | twice · risk "
+                                         "low\n",
+                 "RULING then DEFAULT": "2026-10-19 | A3 DEFAULT | dropped | as recommended · "
+                                        "risk low\n"}
+        for case, line in extra.items():
+            for plan in (self.V11, self.CURRENT):
+                with self.subTest(case=case, v011=plan is self.V11):
+                    fails = self.m1(GOOD_DECISIONS + line, plan)
+                    self.assertTrue([f for f in fails if f.endswith("has a second line")], fails)
+        third = GOOD_DECISIONS + self.PAIRS + "2026-10-19 | DF2 RULING | - again; reco - | twice\n"
+        fails = self.m1(third)
+        self.assertEqual(fails, ["FAIL M1 decisions.md:11: DF2 has a third line"])
+
+    def test_m1_v012_a_new_id_reverses_a_default(self):
+        plan = self.CURRENT.replace(D1_S9, D1_S9 + " the cook sees the soup |\n| A4 | 2026-10-19 | "
+                                    "the human (\"steel\") | §2 2a | glass lid → steel lid | it "
+                                    "lasts")
+        body = GOOD_BODY.replace("| E1: the lid is glass |", "| A4: a steel lid | RULING | "
+                                 "steel | it lasts |\n| E1: the lid is glass |")
+        line = ("2026-10-19 | A4 RULING | B · a steel lid · reco A · reverses {} · clause 5 | the "
+                "human: \"steel\"\n")
+        self.assertEqual(self.m1(GOOD_DECISIONS + line.format("D1"), plan, body), [])
+        fails = self.m1(GOOD_DECISIONS + line.format("D9"), plan, body)
+        self.assertTrue([f for f in fails if "reverses" in f], fails)
+
+    # R1: a 0.12 RULING line carries `clause <n>` or `clause -`, a DEFAULT line `risk <level>`
+    def test_m1_v012_a_ruling_line_carries_its_clause(self):
+        self.assertEqual(self.m1(GOOD_DECISIONS, GOOD_BRIEF), [])
+        bare = GOOD_DECISIONS.replace(" · clause 14", "")
+        self.assertNotEqual(bare, GOOD_DECISIONS)
+        fails = self.m1(bare, GOOD_BRIEF)
+        self.assertEqual(fails, ["FAIL M1 decisions.md:2: A3 RULING carries no `clause <n>` (each "
+                                 "clause of asks.md that applies, `-` when only a step names the "
+                                 "ruling)"])
+        for word, ok in (("clause -", True), ("clause 3 · clause 12", True), ("clause 0", False),
+                         ("clause twelve", False), ("clauses 14", False)):
+            with self.subTest(word=word):
+                dec = GOOD_DECISIONS.replace("clause 14", word)
+                self.assertEqual(self.m1(dec, GOOD_BRIEF) == [], ok)
+        in_decision = bare.replace("· reco A | one reason", "· reco A · clause 14 | one reason")
+        self.assertNotEqual(in_decision, bare)
+        self.assertEqual(self.m1(in_decision, GOOD_BRIEF), [])
+
+    def test_m1_v012_a_default_line_carries_its_risk(self):
+        bare = GOOD_DECISIONS.replace(" · risk low", "")
+        self.assertNotEqual(bare, GOOD_DECISIONS)
+        fails = self.m1(bare, GOOD_BRIEF)
+        self.assertEqual(fails, ["FAIL M1 decisions.md:3: D1 DEFAULT carries no `risk low`, "
+                                 "`risk medium` or `risk high` (your estimate that the human "
+                                 "changes it)"])
+        for word, ok in (("risk medium", True), ("risk high", True), ("risk none", False),
+                         ("risky", False)):
+            with self.subTest(word=word):
+                self.assertEqual(self.m1(GOOD_DECISIONS.replace("risk low", word), GOOD_BRIEF)
+                                 == [], ok)
+        moved = bare.replace("| a glass lid |", "| a glass lid · risk high |")
+        self.assertEqual(self.m1(moved, GOOD_BRIEF), [], "in the decision cell")
+
+    def test_m1_a_v011_record_is_not_read_for_clause_or_risk(self):
+        bare = GOOD_DECISIONS.replace(" · clause 14", "").replace(" · clause 10", "").replace(
+            " · risk low", "")
+        notes = []
+        self.assertEqual(ids(run_cp(GOOD_BODY, self.V11, decisions=bare, notes=notes), "M1"), [])
+        self.assertIn("M1 (clause, risk) not applicable (pre-v0.12 format)", notes)
+        self.assertTrue(self.m1(bare, GOOD_BRIEF))
+
+    # D2: a commit after the readings that touches only the plans folder and the tickets
+    def p14_repo(self, d, brief_at="docs/plans/soup-1/plan.md", plan=GOOD_BRIEF):
+        repo = new_repo(Path(d) / "repo")
+        commit(repo, "plan(soup-1): the brief", EARLY,
+               {brief_at: plan, "tools/gate_lid.py": "print('spill=0')\n",
+                "docs/plans/soup-1/gate/lid.py": "print('spill=0')\n",
+                ".beans/soup-1.md": "# soup-1\n"})
+        commit(repo, "fix: the lid", EARLY, {"src/pot.py": "lid = 1\n"})
+        read_on = git(repo, "rev-parse", "HEAD")
+        body = GOOD_BODY.replace(HEAD_LINE, f"Readings taken on head {read_on[:10]}.\n")
+        return repo, body, str(repo / brief_at)
+
+    def p14(self, d, change, brief_at="docs/plans/soup-1/plan.md", plan=GOOD_BRIEF, inside=True):
+        repo, body, path = self.p14_repo(d, brief_at, plan)
+        commit(repo, "docs: after the readings", EARLY, change)
+        return ids(run_cp(body, plan, repo=repo, plan_path=path if inside else None), "P14")
+
+    def test_p14_a_later_commit_inside_the_plans_folder_or_the_tickets_keeps_the_readings(self):
+        passing = {"a lane report": {"docs/plans/soup-1/reports/3a/report.md": "all clear\n"},
+                   "the brief's §9": {"docs/plans/soup-1/plan.md": GOOD_BRIEF + "\n"},
+                   "a ticket": {".beans/soup-1.md": "# soup-1\n\nin review\n"},
+                   "both": {"docs/plans/soup-1/decisions.md": GOOD_DECISIONS,
+                            ".beans/soup-1.md": "# soup-1\n\ndone\n"}}
+        for case, change in passing.items():
+            with self.subTest(case=case), tmp() as d:
+                self.assertEqual(self.p14(d, change), [])
+        with tmp() as d:  # the brief outside --repo: the plans folder is docs/plans
+            self.assertEqual(self.p14(d, {"docs/plans/soup-2/notes.md": "x\n"}, inside=False), [])
+
+    def test_p14_a_later_commit_outside_them_or_one_a_gate_command_reads_is_stale(self):
+        gate = GOOD_BRIEF.replace("`python3 tools/gate_lid.py`",
+                                  "`python3 docs/plans/soup-1/gate/lid.py`")
+        self.assertNotEqual(gate, GOOD_BRIEF)
+        failing = {"a source file": ({"src/pot.py": "lid = 2\n"}, GOOD_BRIEF),
+                   "a source file and a report": ({"src/pot.py": "lid = 2\n",
+                                                   "docs/plans/soup-1/reports/r.md": "x\n"},
+                                                  GOOD_BRIEF),
+                   "a gate script in the plans folder": (
+                       {"docs/plans/soup-1/gate/lid.py": "print('spill=1')\n"}, gate),
+                   "docs outside the plans folder": ({"docs/guide.md": "x\n"}, GOOD_BRIEF)}
+        for case, (change, plan) in failing.items():
+            with self.subTest(case=case), tmp() as d:
+                fails = self.p14(d, change, plan=plan)
+                self.assertTrue(fails and "stale" in fails[0], fails)
+
+    def test_p14_the_plans_folder_holds_the_briefs_own_folder(self):
+        at = "notes/briefs/soup-1/plan.md"
+        with tmp() as d:
+            self.assertEqual(self.p14(d, {"notes/briefs/soup-1/reports/r.md": "x\n"}, at), [])
+        with tmp() as d:
+            self.assertTrue(self.p14(d, {"docs/plans/soup-1/reports/r.md": "x\n"}, at))
+        with tmp() as d:  # a head that names no commit stays stale
+            repo, body, path = self.p14_repo(d)
+            body = body.replace("Readings taken on head", "Readings taken on head 0bad1dea; head")
+            fails = ids(run_cp(body, repo=repo, plan_path=path), "P14")
+            self.assertTrue([f for f in fails if "0bad1dea" in f], fails)
+
+    def test_p14_the_lane_read_a_commit_whose_source_equals_the_head(self):
+        # the open ticket's case: the lane read the code commit; the gate readings name the head,
+        # one commit later, which only adds the lane's report under the plans folder
+        with tmp() as d:
+            repo, body, path = self.p14_repo(d)
+            lane = git(repo, "rev-parse", "HEAD")
+            commit(repo, "docs: the lane's report", EARLY,
+                   {"docs/plans/soup-1/reports/3a/report.md": "all clear\n"})
+            head = git(repo, "rev-parse", "HEAD")
+            body = body.replace(f"Readings taken on head {lane[:10]}.",
+                                f"Readings taken on head {head[:10]}; lane 3a read head "
+                                f"{lane[:10]}.")
+            self.assertEqual(ids(run_cp(body, repo=repo, plan_path=path), "P14"), [])
+
+    # D7: a `style` decline holds its before-and-after readings, or `names no input`
+    STYLE = "| (review) the lid rattles | DECLINE | — | `style`: a sound{} |"
+    SEEN = "; before `2 dB` · after `2 dB`"  # GOOD_BODY's two pasted readings
+
+    def p3(self, words, plan=GOOD_BRIEF):
+        body = GOOD_BODY.replace(self.STYLE.format(self.SEEN),
+                                 self.STYLE.format(words))
+        self.assertIn(self.STYLE.format(words), body)
+        return ids(run_cp(body, plan), "P3")
+
+    def test_p3_v012_a_style_decline_shows_its_readings(self):
+        fails = self.p3("")
+        self.assertEqual(len(fails), 1, fails)
+        self.assertIn("names no input", fails[0])
+        self.assertIn("before and after", fails[0])
+        self.assertTrue(self.p3("; `listen.sh` reads 2 dB before"), "before alone")
+
+    def test_p3_v012_either_form_passes(self):
+        self.assertEqual(self.p3("; `listen.sh` reads `2 dB` before and `2 dB` after"), [])
+        self.assertEqual(self.p3("; the comment names no input"), [])
+        self.assertEqual(self.p3("; Names No Input"), [])
+
+    def test_p3_a_v011_record_is_not_read_for_style(self):
+        notes = []
+        body = GOOD_BODY.replace(self.STYLE.format(self.SEEN),
+                                 self.STYLE.format(""))
+        self.assertEqual(ids(run_cp(body, self.V11, notes=notes), "P3"), [])
+        self.assertIn("P3 (style) not applicable (pre-v0.12 format)", notes)
+        self.assertEqual(ids(run_cp(body, written_under=(0, 11)), "P3"), [])
+
+
+# ---- round 12 review fixes: P14 reads a wider exemption rule (item 1), M1's clause names a clause
+# of asks.md (item 2), a `style` decline pastes two readings (item 3), P4 names the stop row
+# (item 4), M1 reads the "whose ruling" ids (item 5) -------------------------------------------
+
+class RulesRound12Fixes(unittest.TestCase):
+    p14_repo = RulesRound12.p14_repo
+    p14 = RulesRound12.p14
+    m1 = RulesRound12.m1
+    p3 = RulesRound12.p3
+    V11 = RulesRound12.V11
+    STYLE, SEEN = RulesRound12.STYLE, RulesRound12.SEEN
+
+    @staticmethod
+    def gate(command):
+        plan = GOOD_BRIEF.replace("`python3 tools/gate_lid.py`", f"`{command}`")
+        assert plan != GOOD_BRIEF
+        return plan
+
+    def stale(self, command, change):
+        """P14's FAIL lines when a later commit makes `change` and §5 R1 runs `command`."""
+        with tmp() as d:
+            return self.p14(d, change, plan=self.gate(command))
+
+    # item 1: P14's exemption
+    def test_p14_a_command_that_names_the_root_reads_every_path(self):
+        report = {"docs/plans/soup-1/report.md": "all clear\n"}
+        for command in ("ruff check .", "pytest ./"):
+            with self.subTest(command=command):
+                fails = self.stale(command, report)
+                self.assertTrue(fails and "stale" in fails[0], fails)
+
+    def test_p14_a_glob_names_the_folder_before_its_first_glob_character(self):
+        fails = self.stale("python3 docs/plans/*/gate/lid.py",
+                           {"docs/plans/soup-1/plan.md": GOOD_BRIEF + "\n"})
+        self.assertTrue(fails and "stale" in fails[0], fails)
+        self.assertIn("`docs/plans/*/gate/lid.py`", fails[0])
+        fresh = self.stale("node --test scripts/test/*.test.mjs",
+                           {"docs/plans/soup-1/report.md": "all clear\n"})
+        self.assertEqual(fresh, [], "the glob's folder is elsewhere")
+        self.assertEqual(cp.p14_named("`python3 */gate/lid.py`"), {("", "*/gate/lid.py")})
+
+    def test_p14_a_span_that_is_no_path_names_nothing(self):
+        # a §5 rule also quotes readings and expected values: they are no commands
+        for span in ("??", "[b, a]", ".*", "***", "[a-z0-9._-]", "hybrid[1] == 1.0",
+                     ". then the lid", "--sep=?", "x == []", "lids[0]"):
+            with self.subTest(span=span):
+                self.assertNotIn("", {g for g, _t in cp.p14_named(f"`{span}`")})
+        # the forms that name the root still do
+        for span in ("ruff check .", "pytest ./", "python3 */gate/lid.py", "grep -c x *.md",
+                     "grep -rc x --include=*.md", "grep -rn lid *", "DIR=. make check"):
+            with self.subTest(span=span):
+                self.assertIn("", {g for g, _t in cp.p14_named(f"`{span}`")})
+        fresh = self.stale("python3 tools/gate_lid.py`; an untracked file reads `??",
+                           {".beans/t-0001.md": "a note\n"})
+        self.assertEqual(fresh, [], "a reading quoted in the rule names no path")
+
+    def test_p14_an_option_or_variable_value_is_read_as_a_path(self):
+        for command, path in (("ruff check --config=docs/plans/soup-1/lint.md src", "lint.md"),
+                              ("DATA=docs/plans/soup-1/pots.md python3 tools/gate.py", "pots.md")):
+            with self.subTest(command=command):
+                fails = self.stale(command, {f"docs/plans/soup-1/{path}": "x\n"})
+                self.assertTrue(fails and "stale" in fails[0], fails)
+
+    def test_p14_a_file_under_the_plans_folder_that_is_not_markdown_voids_the_reading(self):
+        fails = self.stale("python3 tools/gate.py", {"docs/plans/soup-1/gate/pots.json": "[]\n"})
+        self.assertEqual(len(fails), 1, fails)
+        self.assertRegex(fails[0], r"^FAIL P14 line \d+: a stale reading: Verification read "
+                                   r"head [0-9a-f]+, --head is [0-9a-f]{12}; ")
+        self.assertTrue(fails[0].endswith("; docs/plans/soup-1/gate/pots.json differs and is not "
+                                          "a ticket or a Markdown record under the plans folder "
+                                          "(docs/plans)"), fails)
+        fails = self.stale("pytest -q", {"docs/plans/soup-1/test_lid.py": "def test_x(): pass\n"})
+        self.assertTrue(fails and "test_lid.py" in fails[0], fails)
+        self.assertEqual(self.stale("pytest -q", {"docs/plans/soup-1/NOTES.MD": "x\n"}), [],
+                         "the .md test reads any letter case")
+
+    def test_p14_a_path_that_is_not_utf8_gives_a_verdict(self):
+        with tmp() as d:
+            repo, body, path = self.p14_repo(d)
+            blob = subprocess.run(["git", "-C", str(repo), "hash-object", "-w", "--stdin"],
+                                  input=b"x\n", capture_output=True, env=GIT_ENV, check=True)
+            entry = (b"100644 " + blob.stdout.strip() + b"\tdocs/plans/soup-1/\xff.md\n")
+            r = subprocess.run(["git", "-C", str(repo), "update-index", "--index-info"],
+                               input=entry, capture_output=True, env=GIT_ENV)
+            if r.returncode:
+                self.skipTest(f"git refuses the name: {r.stderr.decode(errors='replace')}")
+            env = dict(GIT_ENV, GIT_AUTHOR_DATE=EARLY, GIT_COMMITTER_DATE=EARLY)
+            subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "docs: a note"],
+                           check=True, env=env)
+            b = Path(d) / "body.md"
+            b.write_text(body, encoding="utf-8")
+            r = subprocess.run([sys.executable, "-B", str(HERE / "check_pr.py"), path, str(b),
+                                "--repo", str(repo)], capture_output=True, text=True, env=GIT_ENV)
+            self.assertIn(r.returncode, (0, 1), r.stdout + r.stderr)
+            self.assertNotIn("CRASH", r.stdout)
+            self.assertNotIn("FAIL P14", r.stdout, "a Markdown record under the plans folder")
+
+    def test_p14_the_tickets_folder_is_an_option(self):
+        change = {"tickets/t-0001.md": "# t-0001\n"}
+        with tmp() as d:
+            repo, body, path = self.p14_repo(d)
+            commit(repo, "tickets: t-0001", EARLY, change)
+            self.assertEqual(ids(run_cp(body, repo=repo, plan_path=path, tickets="tickets"),
+                                 "P14"), [])
+            fails = ids(run_cp(body, repo=repo, plan_path=path), "P14")
+            self.assertTrue(fails and fails[0].endswith("; tickets/t-0001.md differs and is not a "
+                                                        "ticket or a Markdown record under the "
+                                                        "plans folder (docs/plans)"), fails)
+            b = Path(d) / "body.md"
+            b.write_text(body, encoding="utf-8")
+            code, out = main_out(cp, [path, str(b), "--repo", str(repo), "--tickets", "tickets/"])
+            self.assertNotIn("FAIL P14", out)
+        self.assertIn("[--tickets FOLDER]", cp.__doc__.split("\n\n")[1])
+
+    def test_p14_a_repo_below_the_top_folder_has_no_exemption(self):
+        with tmp() as d:
+            repo, body, path = self.p14_repo(d)
+            commit(repo, "beans: soup-1 in review", EARLY, {".beans/soup-1.md": "# soup-1\n\nx\n"})
+            fails = ids(run_cp(body, repo=repo / "src", plan_path=path), "P14")
+            self.assertEqual(len(fails), 1, fails)
+            self.assertIn("stale", fails[0])
+            self.assertIn("not the top folder", fails[0])
+
+    def test_p14_controls_as_before(self):
+        command = "python3 docs/plans/soup-1/gate/lid.py"
+        self.assertEqual(self.stale(command, {"docs/plans/soup-1/plan.md": GOOD_BRIEF + "\n",
+                                              ".beans/t-0001.md": "# t-0001\n"}), [])
+        fails = self.stale(command, {"docs/plans/soup-1/gate/lid.py": "print('spill=1')\n"})
+        self.assertTrue(fails and "stale" in fails[0], fails)
+        md = self.stale("python3 tools/gate.py --notes docs/plans/soup-1/notes.md",
+                        {"docs/plans/soup-1/notes.md": "x\n"})
+        self.assertTrue(md and md[0].endswith("; docs/plans/soup-1/notes.md differs and §5 R1 "
+                                              "names it (`docs/plans/soup-1/notes.md`)"), md)
+
+    # item 2: a clause names a clause of asks.md
+    def test_clauses_matches_asks_md(self):
+        lines = (HERE / "asks.md").read_text(encoding="utf-8").splitlines()
+        a = next(k for k, x in enumerate(lines) if x.startswith("**Wait (a RULING)**"))
+        z = next(k for k, x in enumerate(lines) if k > a and x.startswith("**Go on and list"))
+        items = [x for x in lines[a:z] if re.match(r"^\s*\d+\.\s", x)]
+        self.assertEqual(len(items), cp.CLAUSES)
+
+    def test_m1_v012_a_clause_beyond_asks_md_fails(self):
+        for n in (15, 99, 1000000):
+            with self.subTest(n=n):
+                dec = GOOD_DECISIONS.replace("clause 14", f"clause {n}")
+                self.assertEqual(self.m1(dec, GOOD_BRIEF),
+                                 [f"FAIL M1 decisions.md:2: clause {n} names no clause of asks.md "
+                                  "(1 to 14)"])
+        two = GOOD_DECISIONS.replace("clause 14", "clause 3 · clause 15")
+        self.assertEqual(self.m1(two, GOOD_BRIEF), ["FAIL M1 decisions.md:2: clause 15 names no "
+                                                    "clause of asks.md (1 to 14)"])
+        for word, ok in (("clause 14", True), ("clause 1", True), ("clause -", True),
+                         ("clause 0", False), ("clause -1", False)):
+            with self.subTest(word=word):
+                dec = GOOD_DECISIONS.replace("clause 14", word)
+                self.assertEqual(self.m1(dec, GOOD_BRIEF) == [], ok)
+        self.assertEqual(self.m1(GOOD_DECISIONS.replace("clause 14", "clause 15"), self.V11), [],
+                         "a 0.11 record is not read for clause")
+
+    # item 3: a `style` decline pastes two readings, or names no input
+    def test_p3_v012_a_style_decline_needs_two_pasted_readings(self):
+        rows = {"no span": "| (review) the gate reads the wrong pot | DECLINE | — | `style`: "
+                           "looked at before the gate, nothing to do after all |",
+                "one span": "| (review) the lid rattles | DECLINE | — | `style`: reproduction "
+                            "pasted before and after the rename: `True False` |",
+                "links": "| (review) the lid rattles | DECLINE | — | `style`: a sound, not a "
+                         "spill; see [before](x) [after](y) |"}
+        row0 = self.STYLE.format(self.SEEN)
+        for case, row in rows.items():
+            with self.subTest(case=case):
+                fails = ids(run_cp(GOOD_BODY.replace(row0, row)), "P3")
+                self.assertEqual(len(fails), 1, fails)
+                self.assertIn("two pasted readings", fails[0])
+                self.assertNotIn("the words `before` and `after`", fails[0])
+        good = ("| (review) the lid rattles | DECLINE | — | `style`: before `True False` · after "
+                "`True False`; equal |")
+        self.assertEqual(ids(run_cp(GOOD_BODY.replace(row0, good)), "P3"), [])
+        words = ids(run_cp(GOOD_BODY.replace(row0, self.STYLE.format("; `2 dB` and `2 dB`"))),
+                    "P3")
+        self.assertEqual(len(words), 1, words)
+        self.assertIn("the words `before` and `after`", words[0])
+        self.assertNotIn("two pasted readings", words[0])
+
+    def test_the_skeleton_shows_the_style_row(self):
+        sk = norm_ws(cp.SKELETON)
+        self.assertIn("A `style` DECLINE pastes the reproduction's reading before and after (two "
+                      "code spans, with the words before and after), or says `names no input`", sk)
+
+    # item 4: a RULING asked at this stop
+    def test_p4_a_ruling_asked_at_this_stop_names_the_stop_row(self):
+        body = GOOD_BODY.replace("| E1: the lid is glass |", "| S1: a steel ladle | RULING | asked "
+                                 "| waits on the cook |\n| E1: the lid is glass |")
+        fails = ids(run_cp(body), "P4")
+        self.assertEqual(len(fails), 1, fails)
+        self.assertTrue(fails[0].endswith("(a RULING asked at this stop: give it a §9 row whose "
+                                          "\"whose ruling\" cell reads `pending`)"), fails)
+        plan = GOOD_BRIEF.replace(D1_S9, D1_S9 + " the cook sees the soup |\n| S1 | 2026-10-19 | "
+                                  "pending | §2 2a | wooden ladle → steel ladle | asked")
+        self.assertNotEqual(plan, GOOD_BRIEF)
+        self.assertEqual(ids(run_cp(body, plan), "P4"), [])
+        self.assertEqual(ids(run_cp(body, plan, decisions=GOOD_DECISIONS), "M1"), [])
+        default = GOOD_BODY.replace("| E1: the lid is glass |", "| S1: a steel ladle | DEFAULT | "
+                                    "kept | as recommended |\n| E1: the lid is glass |")
+        fails = ids(run_cp(default), "P4")
+        self.assertTrue(fails and "pending" not in fails[0], "a DEFAULT row gets no hint")
+
+    # item 5: M1 reads the ids a "whose ruling" cell names
+    def test_m1_a_run_time_ask_named_in_a_whose_ruling_cell(self):
+        plan = GOOD_BRIEF.replace(D1_S9, D1_S9 + " the cook sees the soup |\n| A1 | 2026-01-02 | "
+                                  "the human (R1, \"go with reco\") | §2 2a | a → b | c")
+        # the real shape: the template names gate rules R1, R2, and runs number their asks so too
+        self.assertIn("R1", cp.brief_records(plan).s5_ids)
+        body = GOOD_BODY.replace("| E1: the lid is glass |", "| A1: a → b | RULING | done | c |"
+                                 "\n| E1: the lid is glass |")
+        dec = GOOD_DECISIONS + (
+            "2026-01-02 | R1 RULING | A · go with reco · reco A | the human: \"go with reco\" · "
+            "clause 10\n"
+            "2026-01-02 | A1 RULING | A · a → b · reco A | the human: \"go with reco\" · "
+            "clause 10\n")
+        self.assertEqual(ids(run_cp(body, plan, decisions=dec), "M1"), [])
+        stray = dec + "2026-01-03 | X9 RULING | A · a ladle · reco A | spare · clause 1\n"
+        self.assertEqual(ids(run_cp(body, plan, decisions=stray), "M1"),
+                         ["FAIL M1 decisions.md: X9 is in no §9 row, \"whose ruling\" cell, "
+                          "`unruled:` line or authority clause"])
+        gone = "".join(x for x in dec.splitlines(True) if "| A1 RULING" not in x)
+        fails = ids(run_cp(body, plan, decisions=gone), "M1")
+        self.assertIn("FAIL M1 decisions.md: A1 (RULING, §9 or `unruled:`) has no line", fails)
+
+    # fix 2, item 1: P14's exemption needs the top folder of a work tree
+    def test_p14_a_git_folder_or_a_bare_repo_has_no_exemption(self):
+        with tmp() as d:
+            repo, body, path = self.p14_repo(d)
+            commit(repo, "beans: soup-1 in review", EARLY, {".beans/soup-1.md": "# soup-1\n\nx\n"})
+            bare = Path(d) / "bare.git"
+            subprocess.run(["git", "clone", "-q", "--bare", str(repo), str(bare)], check=True,
+                           env=GIT_ENV, capture_output=True)
+            for where in (repo / ".git", bare):
+                with self.subTest(repo=where.name):
+                    fails = ids(run_cp(body, repo=where, plan_path=path), "P14")
+                    self.assertEqual(len(fails), 1, fails)
+                    self.assertIn("stale", fails[0])
+                    self.assertTrue(fails[0].endswith("; --repo is not the top folder of a work "
+                                                      "tree"), fails)
+            self.assertEqual(ids(run_cp(body, repo=repo, plan_path=path), "P14"), [],
+                             "the work tree's top folder keeps the exemption")
+
+    # fix 2, item 2: a record is a regular file
+    def test_p14_a_link_or_a_submodule_entry_under_the_plans_folder_voids_the_reading(self):
+        with tmp() as d:
+            repo, body, path = self.p14_repo(d)
+            (repo / "docs/plans/soup-1/link.md").symlink_to("plan.md")
+            commit(repo, "docs: a link", EARLY)
+            fails = ids(run_cp(body, repo=repo, plan_path=path), "P14")
+            self.assertEqual(len(fails), 1, fails)
+            self.assertTrue(fails[0].endswith("; docs/plans/soup-1/link.md differs and is a link "
+                                              "or a submodule entry"), fails)
+        with tmp() as d:
+            repo, body, path = self.p14_repo(d)
+            sha = git(repo, "rev-parse", "HEAD")
+            git(repo, "update-index", "--add", "--cacheinfo",
+                f"160000,{sha},docs/plans/soup-1/sub.md")
+            env = dict(GIT_ENV, GIT_AUTHOR_DATE=EARLY, GIT_COMMITTER_DATE=EARLY)
+            subprocess.run(["git", "-C", str(repo), "commit", "-q", "-m", "docs: a submodule"],
+                           check=True, env=env)
+            fails = ids(run_cp(body, repo=repo, plan_path=path), "P14")
+            self.assertEqual(len(fails), 1, fails)
+            self.assertTrue(fails[0].endswith("; docs/plans/soup-1/sub.md differs and is a link "
+                                              "or a submodule entry"), fails)
+
+    # fix 2, item 3: a command's argument names a folder by its bare name
+    def test_p14_a_bare_folder_name_in_a_command_names_that_folder(self):
+        notes = {"docs/plans/soup-1/notes.md": "x\n"}
+        for command, tok in (("pytest docs", "docs"),
+                             ("python3 tools/gate.py --root docs", "docs"),
+                             ("cd docs && pytest -q", "docs")):
+            with self.subTest(command=command):
+                fails = self.stale(command, notes)
+                self.assertEqual(len(fails), 1, fails)
+                self.assertTrue(fails[0].endswith("; docs/plans/soup-1/notes.md differs and §5 R1 "
+                                                  f"names it (`{tok}`)"), fails)
+        self.assertIn(("docs", "--root=docs"), cp.p14_named("`tools/gate.py --root=docs`"))
+        self.assertNotIn(("docs", "docs"), cp.p14_named("`docs --help`"), "a first token")
+        self.assertNotIn("", {g for g, _t in cp.p14_named("`ls ''`")}, "an empty token")
+
+    def test_p14_a_rule_that_quotes_readings_stays_fresh(self):
+        rule = ("- **R1 the lid holds.** `python3 tools/gate_lid.py` reads `failed: 0` and "
+                "`ran ≥ 40`. Dataset: the stand-in pot. Settle: once.")
+        plan = re.sub(r"^- \*\*R1 the lid holds\.\*\*.*$", rule, GOOD_BRIEF, flags=re.M)
+        self.assertIn(rule, plan)
+        self.assertEqual(set(cp.spans(cp.brief_records(plan).s5_rules["R1"])),
+                         {"python3 tools/gate_lid.py", "failed: 0", "ran ≥ 40"})
+        with tmp() as d:
+            self.assertEqual(self.p14(d, {".beans/t-0001.md": "# t-0001\n"}, plan=plan), [])
+
+    # third pass: a lone `/` in a quoted reading, or an absolute path, names nothing in --repo
+    def test_p14_a_slash_in_a_reading_or_an_absolute_path_names_nothing(self):
+        self.assertEqual({p for p, _t in cp.p14_named("`passed 40 / 40`")}, {"40"})
+        self.assertEqual(cp.p14_named("`cat /etc/hosts //`"), set())
+        self.assertEqual({p for p, _t in cp.p14_named("`ls docs/..`")}, {""})
+        rule = ("- **R1 the lid holds.** `python3 tools/gate_lid.py` reads `passed 40 / 40`. "
+                "Dataset: the stand-in pot. Settle: once.")
+        plan = re.sub(r"^- \*\*R1 the lid holds\.\*\*.*$", rule, GOOD_BRIEF, flags=re.M)
+        self.assertIn(rule, plan)
+        with tmp() as d:
+            self.assertEqual(self.p14(d, {".beans/t-0001.md": "# t-0001\n"}, plan=plan), [])
+
+    # fix 2, item 4: a reason label or white space is no pasted reading
+    def test_p3_v012_a_reason_label_or_white_space_is_no_reading(self):
+        row0 = self.STYLE.format(self.SEEN)
+        rows = {"style:": "| (review) the lid rattles | DECLINE | — | `style:` before `2 dB`, "
+                          "same after |",
+                "Style.": "| (review) the lid rattles | DECLINE | — | `Style.` before `2 dB`, "
+                          "same after |",
+                "white space": "| (review) the lid rattles | DECLINE | — | `style`: before ` ` "
+                               "· after `  ` |"}
+        for case, row in rows.items():
+            with self.subTest(case=case):
+                fails = ids(run_cp(GOOD_BODY.replace(row0, row)), "P3")
+                self.assertEqual(len(fails), 1, fails)
+                self.assertIn("two pasted readings", fails[0])
+
+    # fix 2, item 5, as corrected: an id named in a "whose ruling" cell is that row's ask, and
+    # its line is of the row's kind
+    def whose(self, cell, lines, base=GOOD_BRIEF):
+        plan = base.replace(D1_S9, D1_S9 + " the cook sees the soup |\n| A1 | 2026-01-02 | "
+                            f"{cell} | §2 2a | a → b | c")
+        self.assertNotEqual(plan, base)
+        kind = "DEFAULT" if cell.startswith("default") else "RULING"
+        body = GOOD_BODY.replace("| E1: the lid is glass |", f"| A1: a → b | {kind} | done | c |"
+                                 "\n| E1: the lid is glass |")
+        own = ("2026-01-02 | A1 DEFAULT | a → b | c · risk low\n" if kind == "DEFAULT" else
+               "2026-01-02 | A1 RULING | A · a → b · reco A | the human: \"b\" · clause 10\n")
+        return ids(run_cp(body, plan, decisions=GOOD_DECISIONS + own + lines), "M1")
+
+    def test_m1_an_ask_named_in_a_default_rows_cell_is_a_default_line(self):
+        self.assertEqual(self.whose("default (D11)", "2026-01-03 | D11 DEFAULT | x | y · risk "
+                                                     "low\n"), [])
+        for cell in ("default (D11)", "default, not D11"):
+            with self.subTest(cell=cell):
+                fails = self.whose(cell, "2026-01-03 | D11 RULING | A · x · reco A | the human: "
+                                         "\"x\" · clause 1\n")
+                self.assertEqual(fails, ["FAIL M1 decisions.md: D11 is RULING there; the §9 row "
+                                         "that names it is marked `default`"])
+
+    def test_m1_an_ask_may_share_its_id_with_a_gate_rule(self):
+        self.assertIn("R1", cp.brief_records(GOOD_BRIEF).s5_ids)
+        self.assertEqual(self.whose("the human (R1)", "2026-01-03 | R1 RULING | A · x · reco A | "
+                                                      "the human: \"x\" · clause 1\n"), [])
+        self.assertEqual(self.whose("the human (R1)", "2026-01-03 | R1 DEFAULT | x | y · risk "
+                                                      "low\n"),
+                         ["FAIL M1 decisions.md: R1 is DEFAULT there; a §9 row names it as whose "
+                          "ruling"])
+
+    def test_m1_v011_a_pair_named_in_a_whose_ruling_cell(self):
+        # before 0.12 an explicit go made a listed default a RULING: both labels were true, so a
+        # pair that took the recommendation may be named by a row of either kind
+        v11 = RulesRound12.V11
+        pair = ("2026-01-02 | D11 DEFAULT | a ladle | it fits\n"
+                "2026-01-03 | D11 RULING | {} | the cook: \"go\"\n")
+        for cell in ("the human (D11)", "default (D11)"):
+            with self.subTest(cell=cell):
+                self.assertEqual(self.whose(cell, pair.format("A: a ladle; reco A"), v11), [])
+                self.assertEqual(self.whose(cell, pair.format("- a ladle; reco -"), v11), [])
+        self.assertEqual(self.whose("default (D11)", pair.format("B: a spoon; reco A"), v11),
+                         ["FAIL M1 decisions.md: D11 is RULING there; the §9 row that names it "
+                          "is marked `default`"])
+        self.assertEqual(self.whose("the human (D11)", pair.format("B: a spoon; reco A"), v11), [])
+
+    def test_m1_an_ask_named_in_a_whose_ruling_cell_is_a_ruling_line(self):
+        self.assertEqual(self.whose("the human (B7)", "2026-01-03 | B7 RULING | A · x · reco A | "
+                                                      "the human: \"x\" · clause 1\n"), [])
+        self.assertEqual(self.whose("the human (B7)", "2026-01-03 | B7 DEFAULT | x | y · risk "
+                                                      "low\n"),
+                         ["FAIL M1 decisions.md: B7 is DEFAULT there; a §9 row names it as whose "
+                          "ruling"])
+
+    # fix 2, item 6: a pending row at the final check
+    S1_ROW = " the cook sees the soup |\n| S1 | 2026-10-19 | pending | §2 2a | wooden ladle → " \
+             "steel ladle | asked"
+
+    def pending(self, plan, **kw):
+        plan = plan.replace(D1_S9, D1_S9 + self.S1_ROW)
+        body = GOOD_BODY.replace("| E1: the lid is glass |", "| S1: a steel ladle | RULING | "
+                                 "asked | waits on the cook |\n| E1: the lid is glass |")
+        line = next(k for k, x in enumerate(plan.splitlines()) if x.startswith("| S1 |")) + 1
+        return plan, body, line
+
+    def test_p4_v012_a_pending_row_fails_before_the_pull_request(self):
+        plan, body, n = self.pending(GOOD_BRIEF)
+        self.assertEqual(ids(run_cp(body, plan), "P4"), [], "a stop check: as before")
+        with tmp() as d:
+            repo, _body, path = self.p14_repo(d)
+            self.assertEqual(ids(run_cp(body, plan, repo=repo, plan_path=path), "P4"),
+                             [f"FAIL P4 §9 line {n}: S1 still reads `pending`: record whose "
+                              "ruling it is before the pull request opens"])
+            v11, body, _n = self.pending(self.V11)
+            notes = []
+            self.assertEqual(ids(run_cp(body, v11, repo=repo, plan_path=path, notes=notes),
+                                 "P4"), [])
+            self.assertIn("P4 (a pending §9 row) not applicable (pre-v0.12 format)", notes)
+        ruled = plan.replace("| S1 | 2026-10-19 | pending |", "| S1 | 2026-10-19 | ruled in A9 |")
+        with tmp() as d:
+            repo, _body, path = self.p14_repo(d)
+            self.assertEqual(ids(run_cp(body, ruled, repo=repo, plan_path=path), "P4"), [])
+
+    def test_m1_a_stop_rows_line_names_the_stop_row(self):
+        plan, body, _n = self.pending(GOOD_BRIEF)
+        dec = GOOD_DECISIONS + ("2026-10-19 | S1 RULING | B · a steel ladle · reco A | the cook: "
+                                "\"steel\" · clause 1\n")
+        for p in (plan, self.pending(self.V11)[0]):
+            with self.subTest(v011=p is not plan):
+                self.assertEqual(ids(run_cp(body, p, decisions=dec), "M1"),
+                                 ["FAIL M1 decisions.md: S1's §9 row still reads `pending` (or "
+                                  "`ruled in`): a stop row has no line"])
+
+    # fix 2, item 7: --tickets refuses a folder outside --repo
+    def test_tickets_outside_the_repo_is_unusable(self):
+        with tmp() as d:
+            plan, body = Path(d) / "plan.md", Path(d) / "body.md"
+            plan.write_text(GOOD_BRIEF, encoding="utf-8")
+            body.write_text(GOOD_BODY, encoding="utf-8")
+            for folder in ("/abs", "..", ""):
+                with self.subTest(folder=folder):
+                    code, out = main_out(cp, [str(plan), str(body), "--tickets", folder])
+                    self.assertEqual(code, 2, out)
+                    self.assertIn("UNUSABLE: --tickets needs a folder inside --repo", out)
+
+    # fix 2, item 8: a 0.11 pair reads as DEFAULT only when the RULING took the recommendation
+    def pair(self, ruling):
+        plan = self.V11.replace("unruled: none", "unruled: DF1 the ladle — default size 1")
+        self.assertNotEqual(plan, self.V11)
+        body = GOOD_BODY.replace("| E1: the lid is glass |", "| DF1: the ladle | DEFAULT | size 1 "
+                                 "| as recommended |\n| E1: the lid is glass |")
+        dec = GOOD_DECISIONS + ("2026-10-17 | DF1 DEFAULT | size 1 | it fits the pot\n"
+                                f"2026-10-18 | DF1 RULING | {ruling}\n")
+        return plan, body, dec
+
+    def test_m1_v011_a_pair_that_did_not_take_the_recommendation_is_a_ruling(self):
+        plan, body, dec = self.pair("B: size 3 | reco A; the cook: \"the big one\"")
+        fails = ids(run_cp(body, plan, decisions=dec), "M1")
+        self.assertIn("FAIL M1 decisions.md: DF1 is RULING there, DEFAULT in the brief", fails)
+        self.assertIn("FAIL M1 body: DF1 is RULING in decisions.md, DEFAULT in the Decisions "
+                      "table", fails)
+        for ruling in ("A: size 1 | reco A; the cook: \"go\"",
+                       "- size 1; reco - | the cook: \"go with reco on all defaults\""):
+            with self.subTest(ruling=ruling):
+                plan, body, dec = self.pair(ruling)
+                self.assertEqual(ids(run_cp(body, plan, decisions=dec), "M1"), [])
+        plan, body, dec = self.pair("**A** size 1 | reco: a; the cook: \"go\"")
+        self.assertEqual(ids(run_cp(body, plan, decisions=dec, written_under=(0, 10)), "M1"), [])
+        fails = ids(run_cp(body, plan, decisions=dec), "M1")
+        self.assertFalse([f for f in fails if "there," in f], fails)
+
+    def test_took_the_recommendation(self):
+        line = "2026-10-18 | DF1 RULING | {} | {}"
+        for dec, why, took in (("A: wood", "reco A", True), ("**A** wood", "reco: a", True),
+                               ("(A) wood", "reco (A)", True), ("a: wood", "reco A", True),
+                               ("a) wood", "RECO a", True), ("- nothing", "reco -", True),
+                               ("B: steel", "the cook", True), ("B: steel", "reco A", False),
+                               ("B: steel", "reco -", False), ("- nothing", "reco A", False),
+                               ("a steel spoon", "reco A", False), ("[A] wood", "reco A", True),
+                               ("_A_ wood", "reco A", True), ("__A__ wood", "reco A", True),
+                               ("[a] wood", "reco a", True), ("a. wood", "reco a", True),
+                               ("an oak spoon", "reco a", False), ("A1 wood", "reco A", False)):
+            with self.subTest(dec=dec, why=why):
+                self.assertEqual(cp.took_reco(line.format(dec, why)), took)
+
+
 class FreezeRound11(unittest.TestCase):
     def test_the_fixture_holds_r1_on_one_line(self):
         self.assertIn(R1_RULE, GOOD_BRIEF)
@@ -1998,8 +2734,8 @@ class FreezeRound11(unittest.TestCase):
         self.assertNotEqual(plan, GOOD_BRIEF)
         body = GOOD_BODY.replace("| E1: the lid is glass | DEFAULT |",
                                  "| DF3: a deeper pot | DEFAULT |")
-        dec = GOOD_DECISIONS + "".join(f"2026-10-17 | DF{k} DEFAULT | a deeper pot | as recommended"
-                                       "\n" for k in range(2, 6))
+        dec = GOOD_DECISIONS + "".join(f"2026-10-17 | DF{k} DEFAULT | a deeper pot | as "
+                                       "recommended · risk low\n" for k in range(2, 6))
         for cid in ("P4", "M1"):
             with self.subTest(cid=cid):
                 self.assertEqual(ids(run_cp(body, plan, decisions=dec), cid), [])
@@ -2049,6 +2785,316 @@ R2_RULE = ("\n- **R2 the suite holds.** `python3 -m pytest` reads `failed: 0` an
            "printed. Dataset: the kitchen's tests. Settle: once. Dry run with the fix in: `failed: 0, "
            "ran 41`. FAIL reading (base): `failed: 1, ran 41`. Cannot run: no summary line, read FAIL.")
 R2_ROW = "\n| §5 R2 the suite holds | `python3 -m pytest` | {} |"
+
+
+def versioned(text, ver):
+    """The brief with `skill <ver>` in its header (the format it was written under)."""
+    return text.replace("planned 2026-10-18 at base", f"planned 2026-10-18 (a model; skill {ver}) "
+                        "at base")
+
+
+class FreezeRound12(unittest.TestCase):
+    # R2: under 0.11 an explicit go to a DEFAULT wrote a RULING line under the same id; the
+    # shape of a public record (three `unruled:` defaults, each DEFAULT then RULING)
+    THREE = "".join(f"> **What this is about:** the {w}.\n\nunruled: D{k} the {w} — default {d}\n\n"
+                    for k, w, d in ((2, "ladle", "steel"), (3, "spoon", "wood"),
+                                    (4, "bowl", "a new ticket")))
+    GO_TWICE = GOOD_DECISIONS + "".join(
+        f"2026-10-18 | D{k} DEFAULT | the {w} | as recommended\n" for k, w in
+        ((2, "ladle"), (3, "spoon"), (4, "bowl"))) + "".join(
+        f"2026-10-18 | D{k} RULING | A: the {w} as listed | reco A; the human's go\n" for k, w in
+        ((2, "ladle"), (3, "spoon"), (4, "bowl")))
+
+    def plan(self, ver):
+        return versioned(GOOD_BRIEF, ver).replace("unruled: none\n", self.THREE)
+
+    def test_f10_a_default_then_a_ruling_of_the_same_id_is_a_default_under_011(self):
+        out = run_fc(self.plan("0.11.0"), decisions=self.GO_TWICE)
+        self.assertEqual(ids(out, "F10"), [], out)
+        self.assertEqual([f for f in out if f.startswith("FAIL")], [], out)
+
+    def test_f10_the_same_record_fails_under_012(self):
+        out = ids(run_fc(self.plan("0.12.0"), decisions=self.GO_TWICE), "F10")
+        self.assertEqual(len(out), 3, out)
+        self.assertIn("D2 is a RULING", out[0])
+
+    def test_f10_an_id_whose_only_line_is_a_ruling_fails_under_011(self):
+        only = GOOD_DECISIONS + "2026-10-18 | D3 RULING | A: the spoon | the human: \"wood\"\n"
+        first = GOOD_DECISIONS + ("2026-10-18 | D3 RULING | A: the spoon | the human: \"wood\"\n"
+                                  "2026-10-18 | D3 DEFAULT | the spoon | as recommended\n")
+        for name, dec in (("only line", only), ("first line", first)):
+            with self.subTest(name):
+                out = ids(run_fc(self.plan("0.11.0"), decisions=dec), "F10")
+                self.assertEqual(len(out), 1, out)
+                self.assertIn("D3 is a RULING", out[0])
+
+    # D9: an empty listing while the lessons file holds lessons after its last marker
+    NONE = GOOD_BRIEF.replace(GOOD_BRIEF.split("Lessons read:")[1].split("## 1.")[0],
+                              " none.\n\n")
+    LESSONS = ("# Lessons\n\n- Lesson (bread): a crust test read the oven twice\n\n"
+               "## RETRO 2026-10-01 round 2\n\n")
+    AFTER = "## soup-0 (2026-10-10)\n\n- **Lesson:** a timer test ran once.\n"
+
+    def freeze(self, brief, lessons, ver="0.12.0", where="beside", extra=()):
+        """Exit code and output of freeze_check on brief in plans/soup-1/, with an empty
+        listing; lessons written beside the plans folder, or elsewhere and named by --lessons."""
+        with tempfile.TemporaryDirectory() as d:
+            plans = Path(d) / "plans"
+            (plans / "soup-1").mkdir(parents=True)
+            plan = plans / "soup-1" / "plan.md"
+            plan.write_text(versioned(brief, ver) if ver else brief, encoding="utf-8")
+            (Path(d) / "listing.txt").write_text("", encoding="utf-8")
+            args = [str(plan), "--listing", str(Path(d) / "listing.txt"), *extra]
+            if where == "beside":
+                (plans / "lessons.md").write_text(lessons, encoding="utf-8")
+            else:
+                (Path(d) / "kept.md").write_text(lessons, encoding="utf-8")
+                args += ["--lessons", str(Path(d) / "kept.md")]
+            return main_out(fc, args)
+
+    def test_f9_an_empty_listing_beside_a_lesson_after_the_marker(self):
+        self.assertNotEqual(self.NONE, GOOD_BRIEF)
+        code, out = self.freeze(self.NONE, self.LESSONS + self.AFTER, where="option")
+        self.assertEqual(code, 1, out)
+        self.assertRegex(out, r"(?m)^FAIL F9 --listing: .*1 lesson line.* after its last "
+                         r"line starting `## RETRO`.*does not match")
+        for form in ("* Lesson (soup-0):", "  - lesson:", "1. Lesson (soup-0):"):
+            with self.subTest(form):
+                code, out = self.freeze(self.NONE, self.LESSONS + self.AFTER.replace(
+                    "- **Lesson:**", form), where="option")
+                self.assertIn("FAIL F9 --listing", out)
+
+    # the shape of a lessons file whose marker has summary lines: they are list items, and
+    # the lessons after it were written one dated line each
+    MARKER = ("# Lessons\n\nOne line per lesson.\n\n## RETRO 2026-10-01 (round 2)\n\n"
+              "Runs since the last marker: soup-0, bread-3.\n- Adopted: one pan per soup (D1).\n"
+              "- Lessons: 3, adopted or dropped; 1 carried.\n- Trap bank: no trap lost.\n\n")
+    DATED = ("- 2026-10-10 soup-0 (#7): a timer test ran once.\n"
+             "- 2026-10-12 bread-3 (#8): the oven was read cold.\n")
+
+    def test_f9_a_marker_summary_line_is_no_lesson(self):
+        code, out = self.freeze(self.NONE, self.MARKER, where="option")
+        self.assertEqual((code, out.splitlines()[-1]), (0, "PASS"), out)
+        code, out = self.freeze(self.NONE, self.MARKER + "### Lessons of soup-0\n\nNone.\n",
+                                where="option")
+        self.assertEqual((code, out.splitlines()[-1]), (0, "PASS"), "a heading is no lesson")
+
+    def test_f9_a_dated_line_after_the_marker_is_a_lesson(self):
+        code, out = self.freeze(self.NONE, self.MARKER + self.DATED, where="option")
+        self.assertEqual(code, 1, out)
+        self.assertRegex(out, r"(?m)^FAIL F9 --listing: .*2 lesson line")
+
+    def test_f9_lessons_all_before_the_last_marker_pass(self):
+        code, out = self.freeze(self.NONE, self.AFTER + self.LESSONS, where="option")
+        self.assertEqual((code, out.splitlines()[-1]), (0, "PASS"), out)
+        code, out = self.freeze(self.NONE, "# Lessons\n\nNone yet.\n", where="option")
+        self.assertEqual((code, out.splitlines()[-1]), (0, "PASS"), "a title is no lesson")
+
+    def test_f9_reads_the_lessons_file_beside_the_plans_folder(self):
+        code, out = self.freeze(self.NONE, self.LESSONS + self.AFTER)
+        self.assertEqual(code, 1, out)
+        self.assertIn("FAIL F9 --listing", out)
+        code, out = self.freeze(self.NONE, "- **Lesson (soup-0):** the timer ran once.\n")
+        self.assertIn("1 lesson line", out, "no marker: the whole file is read")
+
+    def test_f9_a_pre_012_record_is_not_read_against_the_lessons_file(self):
+        for where in ("beside", "option"):
+            with self.subTest(where):
+                code, out = self.freeze(self.NONE, self.LESSONS + self.AFTER, ver="0.11.1",
+                                        where=where)
+                self.assertEqual((code, out.splitlines()[-1]), (0, "PASS"), out)
+
+
+class FreezeRound12Fixes(unittest.TestCase):
+    # F10 before 0.12: a DEFAULT then a RULING of the same id stays a default only when the
+    # RULING took the recommendation (its letter is its reco), or carries no reco (before 0.11)
+    SPOON = "> **What this is about:** the spoon.\n\nunruled: D3 the spoon — default wood\n\n"
+    D3 = "2026-10-18 | D3 DEFAULT | the spoon: wood | as recommended\n"
+
+    def f10(self, ver, ruling):
+        plan = versioned(GOOD_BRIEF, ver).replace("unruled: none\n", self.SPOON)
+        self.assertIn("unruled: D3", plan)
+        dec = GOOD_DECISIONS + self.D3 + f"2026-10-18 | D3 RULING | {ruling}\n"
+        return ids(run_fc(plan, decisions=dec), "F10")
+
+    def test_f10_a_ruling_that_picked_another_option_is_a_ruling_under_011(self):
+        out = self.f10("0.11.0", 'B: a steel spoon | reco A; the human: "steel, not wood"')
+        self.assertEqual(len(out), 1, out)
+        self.assertIn("D3 is a RULING", out[0])
+        out = self.f10("0.11.0", 'A: a wooden spoon | reco -; the human: "wood"')
+        self.assertEqual(len(out), 1, "the letter A is not the reco -: the id is a RULING")
+
+    def test_f10_a_ruling_that_took_the_recommendation_stays_a_default_under_011(self):
+        self.assertEqual(self.f10("0.11.0", 'A: a wooden spoon | reco A; the human: "go"'), [])
+
+    def test_f10_a_ruling_with_no_reco_stays_a_default_under_010(self):
+        self.assertEqual(self.f10("0.10.2", 'B: a steel spoon | the human: "steel"'), [])
+
+    # F10 before 0.12: a go to a default with no lettered options wrote "- …; reco -": the
+    # decision "-" equals the reco "-", so the pair took the recommendation
+    def test_f10_a_dash_decision_with_reco_dash_stays_a_default_under_011(self):
+        out = self.f10("0.11.0", '- the spoon: wood; reco - | the human: "go with reco on all '
+                                 'defaults"')
+        self.assertEqual(out, [])
+
+    # F10 before 0.12: every other pair did not take the recommendation
+    def test_f10_a_pair_whose_letters_differ_is_a_ruling_under_011(self):
+        for ruling in ('B: a steel spoon | reco A; the human: "steel"',
+                       'B: a steel spoon | reco -; the human: "steel"',
+                       '- neither; reco A | the human: "neither"',
+                       'a steel spoon | reco A; the human: "steel"',
+                       'B: a steel spoon | reco a; the human: "steel"',
+                       'B: a steel spoon | reco: A; the human: "steel"',
+                       'B: a steel spoon | reco (A); the human: "steel"'):
+            with self.subTest(ruling):
+                out = self.f10("0.11.0", ruling)
+                self.assertEqual(len(out), 1, out)
+                self.assertIn("D3 is a RULING", out[0])
+
+    # F10 before 0.12: the forms of the reco field and of the decision letter
+    def test_f10_the_forms_of_the_reco_and_the_letter_under_011(self):
+        for ruling in ('A: wood | reco a; the human: "go"', 'A: wood | reco: A; the human: "go"',
+                       'A: wood | reco (A); the human: "go"', '**A** wood | reco A; the human',
+                       '(A) wood | reco A; the human: "go"', 'a: wood | reco A; the human: "go"',
+                       'a) wood | reco A; the human: "go"', '_A_ wood | reco A; the human: "go"',
+                       '__A__ wood | reco A; the human', '[a] wood | reco a; the human: "go"',
+                       'a. wood | reco a; the human: "go"'):
+            with self.subTest(ruling):
+                self.assertEqual(self.f10("0.11.0", ruling), [])
+        for ruling in ('an oak spoon | reco a; the human: "oak"', 'A1 wood | reco A; the human'):
+            with self.subTest(ruling):
+                self.assertIn("D3 is a RULING", " ".join(self.f10("0.11.0", ruling)))
+
+    # F9: a line inside a fenced block is no list item, so no lesson
+    def test_f9_a_fenced_line_is_no_lesson(self):
+        r12 = FreezeRound12()
+        for fence in ("```", "~~~"):
+            with self.subTest(fence=fence):
+                fenced = (FreezeRound12.LESSONS + f"## soup-0\n\n{fence}\n"
+                          "- Lesson (soup-0): a timer test ran once.\n" + f"{fence}\n")
+                code, out = r12.freeze(FreezeRound12.NONE, fenced, where="option")
+                self.assertEqual(code, 0, out)
+                self.assertEqual(out.strip().splitlines()[-1], "PASS", out)
+
+    # third pass: the fence reading follows Markdown, and a marker inside a fence is no marker
+    def test_f9_what_a_fence_is(self):
+        les, after = FreezeRound12.LESSONS, "- Lesson (soup-1): a timer test ran once.\n"
+        cases = {
+            # a fenced `## RETRO` after a real lesson is an example, not the marker
+            "marker in a fence": (les + after + "\n```\n## RETRO 2026-10-02 example\n```\n",
+                                  [(7, after.strip())]),
+            # a line that opens with inline code in three backticks opens no fence
+            "inline code": (les + "```pytest -k lid``` was the gate\n" + after,
+                            [(8, after.strip())]),
+            # a fence closes only on a run at least as long as the one that opened it
+            "four backticks": (les + "````\n```\n- Lesson inside the inner block.\n```\n"
+                               "- Lesson (x): still inside the outer block.\n````\n" + after,
+                               [(13, after.strip())]),
+            # a closing fence holds nothing after it but spaces
+            "an info string closes nothing": (les + "```\n- Lesson (x): fenced.\n```text\n"
+                                              "- Lesson (y): still fenced.\n```\n" + after,
+                                              [(12, after.strip())]),
+            # an opening fence that no later line closes fences nothing: it is plain text
+            "never closed": (les + "~~~\n" + after, [(8, after.strip())]),
+            "never closed, in a list item": (
+                "# Lessons\n\n- Lesson (soup-0): a timer test ran once.\n- see:\n  ```\n"
+                "  code\n## RETRO 2026-10-01 round 2\n", []),
+            "never closed, then the marker and a lesson": (
+                "# Lessons\n\n- Lesson (soup-0): a timer test ran once.\n- see:\n  ```\n"
+                "  code\n## RETRO 2026-10-01 round 2\n\n" + after, [(9, after.strip())]),
+            # a fence in a list item closes on its closing line, however its lines are indented
+            "in a list item": (les + "- see:\n  ```\n- Lesson (x): fenced.\n  ```\n" + after,
+                               [(11, after.strip())]),
+            # the closing line of one block does not open another
+            "two blocks": (les + "```\n- Lesson (x): fenced.\n```\n" + after
+                           + "```\n- Lesson (y): fenced.\n```\n", [(10, after.strip())]),
+            # backticks do not close a fence of tildes
+            "tildes then backticks": (les + "~~~\n```\n- Lesson (x): fenced.\n~~~\n" + after,
+                                      [(11, after.strip())]),
+        }
+        for name, (text, want) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(fc.lesson_lines(text), want)
+
+    def test_f9_a_marker_in_a_fence_does_not_hide_the_lessons_before_it(self):
+        r12 = FreezeRound12()
+        text = (FreezeRound12.LESSONS + "- Lesson (soup-1): the marker is a line like this.\n\n"
+                "```\n## RETRO 2026-10-02 example\n```\n")
+        code, out = r12.freeze(FreezeRound12.NONE, text, where="option")
+        self.assertEqual(code, 1, out)
+        line = next(x for x in out.splitlines() if x.startswith("FAIL F9 --listing"))
+        self.assertIn("holds 1 lesson line(s), the first at line 7, after its last line "
+                      "starting `## RETRO`", line)
+        # and with every marker fenced, the message says no marker was found
+        code, out = r12.freeze(FreezeRound12.NONE, "# Lessons\n\n```\n## RETRO 2026-10-02\n```\n"
+                               "- Lesson (soup-1): a timer test ran once.\n", where="option")
+        line = next(x for x in out.splitlines() if x.startswith("FAIL F9 --listing"))
+        self.assertIn("the first at line 6; no line starting `## RETRO` was found", line)
+
+    # last pass: bold written with underscores, closed right after the word or the date
+    def test_f9_a_lesson_in_underscore_bold_is_a_lesson(self):
+        for line, want in (("- __Lesson__: the lid rattled", True),
+                           ("- __2026-10-10__ the lid rattled", True),
+                           ("- __Lesson:__ the lid rattled", True),
+                           ("- **Lesson**: the lid rattled", True),
+                           ("- __Lessons__: 7", False), ("- __Lesson__", False),
+                           ("- 2026-10-101 the lid", False), ("- lesson__plan pot", False),
+                           ("- __lesson__plan pot", False), ("- 2026-10-10__x the lid", False),
+                           ("- Lesson_plan the soup", False)):
+            with self.subTest(line):
+                self.assertEqual(bool(fc.lesson_lines(line + "\n")), want)
+
+    # fourth pass: a fence left open in a list item does not hide the marker after it
+    def test_f9_a_fence_left_open_does_not_hide_the_marker(self):
+        r12 = FreezeRound12()
+        text = ("# Lessons\n\n- Lesson (soup-0): a timer test ran once.\n- see:\n  ```\n"
+                "  code\n## RETRO 2026-10-01 round 2\n")
+        code, out = r12.freeze(FreezeRound12.NONE, text, where="option")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out.strip().splitlines()[-1], "PASS", out)
+
+    # F9: with two lesson lines the message gives the count 2 and the first one's line
+    def test_f9_the_message_counts_two_lessons_and_names_the_first(self):
+        r12 = FreezeRound12()
+        two = FreezeRound12.LESSONS + FreezeRound12.AFTER + "- Lesson (soup-0): a second timer.\n"
+        code, out = r12.freeze(FreezeRound12.NONE, two, where="option")
+        line = next(x for x in out.splitlines() if x.startswith("FAIL F9 --listing"))
+        self.assertIn("kept.md holds 2 lesson line(s), the first at line 9,", line)
+
+    # F9: a lesson nested under a parent item, by spaces or by a tab, is a lesson
+    def test_f9_a_nested_lesson_is_a_lesson(self):
+        r12 = FreezeRound12()
+        for indent in ("    ", "\t"):
+            with self.subTest(indent=repr(indent)):
+                nested = f"# Lessons\n\n- soup-0, round 2\n{indent}- Lesson (soup-0): a timer.\n"
+                code, out = r12.freeze(FreezeRound12.NONE, nested, where="option")
+                self.assertEqual(code, 1, out)
+                self.assertRegex(out, r"(?m)^FAIL F9 --listing: .*1 lesson line")
+
+    # F9: the message names the file, the count, the first lesson's line, the marker and the
+    # two causes
+    def test_f9_the_message_names_the_file_and_the_first_lesson_line(self):
+        r12 = FreezeRound12()
+        code, out = r12.freeze(FreezeRound12.NONE, FreezeRound12.LESSONS + FreezeRound12.AFTER,
+                               where="option")
+        line = next(x for x in out.splitlines() if x.startswith("FAIL F9 --listing"))
+        self.assertIn("kept.md holds 1 lesson line(s)", line)
+        self.assertIn("the first at line 9", line)
+        self.assertIn("after its last line starting `## RETRO`", line)
+        self.assertIn("does not match the file's line form", line)
+        self.assertIn("read another copy of the file (pass --lessons with the file the listing "
+                      "read)", line)
+        self.assertIn("`Lessons read: none` does not excuse it", line)
+
+    def test_f9_the_message_says_when_no_marker_was_found(self):
+        r12 = FreezeRound12()
+        code, out = r12.freeze(FreezeRound12.NONE, "# Lessons\n\n- Lesson (soup-0): a timer.\n",
+                               where="option")
+        line = next(x for x in out.splitlines() if x.startswith("FAIL F9 --listing"))
+        self.assertIn("the first at line 3", line)
+        self.assertIn("no line starting `## RETRO` was found", line)
+        self.assertIn("read from the top", line)
+        self.assertIn("the marker F9 reads is a line starting `## RETRO`", line)
 
 
 class ReviewRound11(unittest.TestCase):
@@ -2188,6 +3234,1108 @@ class ReviewRound11(unittest.TestCase):
             "```\n\n## 2.", "```\nTaste it before merge.\n\n## 2.")
         self.assertIn("```\nTaste it before merge.", after)
         self.assertTrue(ids(run_fc(after), "F13"), "after the fence closes")
+
+
+# ---- round 12: the checker replay by script (D1), the retro lane that runs it (D1), asks.md among
+# the method files a replay may cite (R1) ---------------------------------------------------------
+
+R12_FOLDER = "docs/plans/2026-10-18-soup-1-lid"
+R12_BRIEF = GOOD_BRIEF.replace("planned 2026-10-18 at base",
+                               "planned 2026-10-18 (a model; skill 0.11.1) at base")
+R12_D1 = "| D1 | 2026-10-18 | default | §2 2a | steel lid → glass lid | you can see the soup |\n"
+R12_D2 = "| D2 | 2026-10-19 | default | §2 2a | an open lid → a vented lid | the steam goes out |\n"
+R12_BODY = GOOD_BODY.replace(
+    "| (review) the lid rattles | DECLINE | — | `style`: a sound, not a spill |\n", "")
+R12_BODY_D2 = R12_BODY.replace(
+    "| D1: a glass lid | DEFAULT | shipped (§9 D1) | the cook sees the soup |\n",
+    "| D1: a glass lid | DEFAULT | shipped (§9 D1) | the cook sees the soup |\n"
+    "| D2: a vented lid | DEFAULT | shipped (§9 D2) | the steam goes out |\n")
+R12_TICKET_FILE = ".beans/t-0001--the-parser-keeps-the-last-field.md"
+
+
+class ReplayScriptRound12(unittest.TestCase):
+    """replay_checkers.py (D1) on throwaway repositories, with no network; and the retro lane that
+    runs it."""
+
+    SCRIPT = HERE / "replay_checkers.py"
+    JS = HERE / "retro-workflow.js"
+
+    def first_line(self, kind, sha, ticket, folder=None):
+        link = f"[{kind} {sha[:7]}](https://example.org/c/{sha[:7]})"
+        line = f"Plan ending: {link} · ticket `{ticket}`"
+        return line + (f" · brief `{folder}/plan.md`" if folder else "")
+
+    def brief_repo(self, d, decisions=None, later_row=True, path=None, folder=R12_FOLDER,
+                   moved=None):
+        """main: base, the plan commit; branch soup-1: the fix (the PR head); main: the §9 row D2
+        (when later_row), the plan folder moved to `moved` (when given), then the merge of
+        soup-1. The repository is at `path`, else at d/repo. Returns the PR data."""
+        repo = new_repo(path or d / "repo")
+        commit(repo, "base", "2026-10-17T09:00:00", {"pot.py": "x = 1\n"})
+        files = {f"{folder}/plan.md": R12_BRIEF}
+        if decisions is not None:
+            files[f"{folder}/decisions.md"] = decisions
+        commit(repo, "plan(soup-1): the brief", "2026-10-18T09:00:00", files)
+        plan = git(repo, "rev-parse", "HEAD")
+        git(repo, "checkout", "-q", "-b", "soup-1")
+        commit(repo, "fix: the lid closes", "2026-10-19T09:00:00", {"pot.py": "x = 2\n"})
+        head = git(repo, "rev-parse", "HEAD")
+        git(repo, "checkout", "-q", "main")
+        body = R12_BODY
+        if later_row:
+            commit(repo, "plan(soup-1): §9 D2", "2026-10-19T10:00:00",
+                   {f"{folder}/plan.md": R12_BRIEF.replace(R12_D1, R12_D1 + R12_D2)})
+            body = R12_BODY_D2
+        if moved:
+            (repo / moved).parent.mkdir(parents=True, exist_ok=True)
+            git(repo, "mv", folder, moved)
+            commit(repo, "plan(soup-1): the folder moves", "2026-10-19T11:00:00")
+        merge(repo, "soup-1", "2026-10-20T09:00:00")
+        body = body.replace(body.splitlines()[0],
+                            self.first_line("brief commit", plan, "soup-1", folder))
+        return repo, {"number": 7, "title": "soup-1: the lid closes on a boil", "body": body,
+                      "headRefOid": head, "headRefName": "soup-1",
+                      "mergeCommit": {"oid": git(repo, "rev-parse", "HEAD")},
+                      "mergedAt": "2026-10-20T09:00:00Z", "plan": plan}
+
+    def replay(self, d, repo, pr, *extra, skill=HERE, name="out"):
+        data = d / f"{name}-prs.json"
+        data.write_text(json.dumps([pr]), encoding="utf-8")
+        r = subprocess.run([sys.executable, "-B", str(self.SCRIPT), str(repo), str(skill),
+                            str(d / f"{name}-scratch"), str(d / f"{name}.json"), "7",
+                            "--pr-data", str(data), *extra], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return r, json.loads((d / f"{name}.json").read_text(encoding="utf-8"))
+
+    def direct(self, script, *args):
+        return subprocess.run([sys.executable, "-B", str(HERE / script), *map(str, args)],
+                              capture_output=True, text=True).stdout.splitlines()
+
+    def test_the_merge_reading_decides_and_the_head_reading_is_shown_beside_it(self):
+        with tmp() as d:
+            d = Path(d)
+            repo, pr = self.brief_repo(d)
+            refs = git(repo, "for-each-ref")
+            r, out = self.replay(d, repo, pr)
+            rec = out[0]
+            self.assertEqual((rec["kind"], rec["decided_by"], rec["verdict"]),
+                             ("brief", "merge", "PASS"))
+            self.assertEqual(rec["readings"]["merge"]["verdict"], "PASS")
+            self.assertEqual(rec["readings"]["head"]["verdict"], "P4")
+            self.assertIn("merge (decides)", r.stdout.splitlines()[0])
+            body = d / "body.md"
+            body.write_text(pr["body"], encoding="utf-8")
+            # what the checker prints, read on the repository's own tree at the merge
+            self.assertEqual(rec["readings"]["merge"]["out"],
+                             self.direct("check_pr.py", repo / R12_FOLDER / "plan.md", body))
+            # the freeze reading: the brief at the commit the first line names
+            frozen = d / "frozen" / "plan.md"
+            frozen.parent.mkdir()
+            frozen.write_text(git(repo, "show", f"{pr['plan']}:{R12_FOLDER}/plan.md") + "\n",
+                              encoding="utf-8")
+            self.assertEqual(rec["readings"]["freeze"]["out"],
+                             self.direct("freeze_check.py", frozen))
+            # the second pass: a clone at the merge, with --repo, --head, --base and --merged
+            clone = d / "clone"
+            git(d, "clone", "-q", str(repo), str(clone))
+            self.assertEqual(rec["readings"]["repo"]["out"], self.direct(
+                "check_pr.py", clone / R12_FOLDER / "plan.md", body, "--repo", clone, "--head",
+                pr["headRefOid"], "--merged", pr["mergeCommit"]["oid"], "--base",
+                git(repo, "rev-parse", "HEAD^1")))
+            # nothing written into the repository read
+            self.assertEqual(git(repo, "status", "--porcelain", "--ignored"), "")
+            self.assertEqual(git(repo, "for-each-ref"), refs)
+            _, off = self.replay(d, repo, pr, "--no-second-pass", name="off")
+            self.assertNotIn("repo", off[0]["readings"])
+
+    def test_the_export_holds_decisions_md_beside_the_brief(self):
+        extra = "2026-10-19 | D7 DEFAULT | a wooden spoon | it stirs\n"
+        with tmp() as d:
+            d = Path(d)
+            repo, pr = self.brief_repo(d, decisions=GOOD_DECISIONS + extra, later_row=False)
+            body = d / "body.md"
+            body.write_text(pr["body"], encoding="utf-8")
+            alone = d / "alone" / "plan.md"
+            alone.parent.mkdir()
+            shutil.copy(repo / R12_FOLDER / "plan.md", alone)
+            full = self.direct("check_pr.py", repo / R12_FOLDER / "plan.md", body)
+            # the pair is refused only with decisions.md beside the brief
+            self.assertEqual(self.direct("check_pr.py", alone, body)[-1], "PASS")
+            self.assertTrue(full[-1].startswith("FAIL ("), full)
+            _, out = self.replay(d, repo, pr, "--no-second-pass")
+            self.assertEqual(out[0]["readings"]["merge"]["out"], full)
+            self.assertEqual(out[0]["verdict"], ", ".join(dict.fromkeys(
+                re.match(r"FAIL ([A-Z]+\d+)", x).group(1) for x in full
+                if re.match(r"FAIL [A-Z]+\d+", x))))
+
+    def test_the_redacted_form_holds_the_name_the_kind_the_verdicts_and_counts(self):
+        with tmp() as d:
+            d = Path(d)
+            repo, pr = self.brief_repo(d)
+            _, full = self.replay(d, repo, pr, name="full")
+            r, out = self.replay(d, repo, pr, "--redact", "repo-2", name="red")
+            want = {"record": "repo-2#1", "kind": "brief", "verdict": "PASS", "readings": {
+                k: {"verdict": v["verdict"], "fails": v["fails"]}
+                for k, v in full[0]["readings"].items()}}
+            self.assertEqual(out, [want])
+            self.assertEqual(set(want["readings"]), {"merge", "head", "freeze", "repo"})
+            text = (d / "red.json").read_text(encoding="utf-8") + r.stdout + r.stderr
+            for word in ("soup", "lid", "plans", "/", "FAIL", "#7", str(d), pr["plan"][:7],
+                         pr["headRefOid"][:7], pr["mergeCommit"]["oid"][:7]):
+                self.assertNotIn(word, text)
+            self.assertEqual(r.stderr, "")
+            # every table cell is a header, the name, the kind or a verdict with its count
+            cells = [c for line in r.stdout.splitlines()[1:] for c in re.split(r"\s{2,}", line)]
+            for c in cells:
+                self.assertRegex(c, r"^(repo-2#1|brief|PASS|-|([A-Z]+\d+(, )?)+ \(\d+\))$")
+
+    def trivial_repo(self, d, plugin=None, ticket_file=R12_TICKET_FILE):
+        repo = new_repo(d / "repo")
+        commit(repo, "base", "2026-01-01T09:00:00", {"parser.py": "x = 1\n", **(
+            {".claude-plugin/plugin.json": json.dumps({"version": plugin})} if plugin else {})})
+        commit(repo, "beans: t-0001 trivial note", "2026-01-03T09:00:00",
+               {ticket_file: TICKET})
+        note = git(repo, "rev-parse", "HEAD")
+        git(repo, "checkout", "-q", "-b", "fix/t-0001")
+        commit(repo, "fix: keep the last field", "2026-01-04T09:00:00", {"parser.py": "x = 2\n"})
+        head = git(repo, "rev-parse", "HEAD")
+        git(repo, "checkout", "-q", "main")
+        merge(repo, "fix/t-0001", "2026-01-05T09:00:00")
+        body = TRIVIAL_BODY.replace(TRIVIAL_BODY.splitlines()[0],
+                                    self.first_line("trivial note", note, "t-0001"))
+        return repo, {"number": 7, "title": "fix: the parser keeps the last field (t-0001)",
+                      "body": body, "headRefOid": head, "headRefName": "fix/t-0001",
+                      "mergeCommit": {"oid": git(repo, "rev-parse", "HEAD")},
+                      "mergedAt": "2026-01-05T09:00:00Z"}
+
+    def test_a_trivial_note_is_read_under_the_version_in_force_at_the_merge(self):
+        with tmp() as d:
+            d = Path(d)
+            repo, pr = self.trivial_repo(d, plugin="0.9.4")
+            log = d / "CHANGES.md"
+            log.write_text("# Changes\n\n## [0.11.0] - 2026-01-09\n\n## [0.10.1] - 2026-01-05\n\n"
+                           "## [0.10.0] - 2026-01-02\n\n## [0.8.0] - 2025-12-01\n",
+                           encoding="utf-8")
+            body = d / "body.md"
+            body.write_text(pr["body"], encoding="utf-8")
+            r, out = self.replay(d, repo, pr, "--changelog", log, "--no-second-pass")
+            rec = out[0]
+            self.assertEqual((rec["kind"], rec["written_under"], rec["version_source"]),
+                             ("trivial", "0.10", "changelog given"))
+            self.assertIn("0.10 (changelog given)", r.stdout)
+            self.assertEqual(rec["readings"]["merge"]["out"], self.direct(
+                "check_pr.py", repo / R12_TICKET_FILE, body, "--written-under", "0.10"))
+            self.assertEqual(rec["readings"]["freeze"]["out"], self.direct(
+                "freeze_check.py", repo / R12_TICKET_FILE, "--written-under", "0.10"))
+            # no changelog beside a skill folder copied elsewhere: plugin.json at the merge
+            skill = d / "a" / "b" / "shawarma"
+            shutil.copytree(HERE, skill, ignore=shutil.ignore_patterns("__pycache__"))
+            _, out = self.replay(d, repo, pr, "--no-second-pass", skill=skill, name="plugin")
+            self.assertEqual((out[0]["written_under"], out[0]["version_source"]),
+                             ("0.9", "plugin.json at the merge"))
+            self.assertIn("--written-under", out[0]["readings"]["merge"]["command"])
+        with tmp() as d:
+            d = Path(d)
+            repo, pr = self.trivial_repo(d)
+            skill = d / "a" / "b" / "shawarma"
+            shutil.copytree(HERE, skill, ignore=shutil.ignore_patterns("__pycache__"))
+            _, out = self.replay(d, repo, pr, "--no-second-pass", skill=skill)
+            self.assertEqual((out[0]["written_under"], out[0]["version_source"]), (None, "none"))
+            self.assertNotIn("--written-under", out[0]["readings"]["merge"]["command"])
+
+    def test_a_commit_the_repository_lacks_is_fetched_into_a_clone_under_the_scratch_folder(self):
+        with tmp() as d:
+            d = Path(d)
+            remote, pr = self.brief_repo(d)
+            local = new_repo(d / "local")  # it holds the plan commit, not the head nor the merge
+            git(local, "fetch", "-q", str(remote), f"{pr['plan']}:refs/heads/plan")
+            git(local, "remote", "add", "origin", str(remote))
+            self.assertNotEqual(subprocess.run(["git", "-C", str(local), "cat-file", "-e",
+                                                pr["headRefOid"]], capture_output=True)
+                                .returncode, 0)
+            refs, objects = git(local, "for-each-ref"), git(local, "count-objects", "-v")
+            _, out = self.replay(d, local, pr)
+            self.assertEqual(out[0]["readings"]["merge"]["verdict"], "PASS")
+            self.assertEqual(out[0]["readings"]["head"]["verdict"], "P4")
+            self.assertEqual((git(local, "for-each-ref"), git(local, "count-objects", "-v")),
+                             (refs, objects))
+            self.assertTrue((d / "out-scratch" / "fetched").is_dir())
+
+    def test_a_scratch_folder_or_output_inside_the_repository_is_refused(self):
+        with tmp() as d:
+            d = Path(d)
+            repo, pr = self.brief_repo(d)
+            for scratch, out in ((repo / "s", d / "o.json"), (d / "s", repo / "o.json")):
+                r = subprocess.run([sys.executable, "-B", str(self.SCRIPT), str(repo), str(HERE),
+                                    str(scratch), str(out), "7"], capture_output=True, text=True)
+                self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                self.assertFalse(scratch.exists() or out.exists())
+
+    def linked(self, d, where):
+        """brief_repo, then one more commit on main, taken as the merge: `where` is a link to a
+        file outside the repository."""
+        repo, pr = self.brief_repo(d, later_row=False)
+        kept = d / "kept.md"
+        kept.write_text(GOOD_DECISIONS + "2026-10-19 | ZZ9 DEFAULT | a saffron jar | kept\n",
+                        encoding="utf-8")
+        os.symlink(kept, repo / where)
+        commit(repo, "plan(soup-1): one more file", "2026-10-21T09:00:00")
+        pr["mergeCommit"] = {"oid": git(repo, "rev-parse", "HEAD")}
+        return repo, pr
+
+    def test_a_link_in_a_record_is_never_copied_nor_read_through(self):
+        with tmp() as d:
+            d = Path(d)
+            repo, pr = self.linked(d, f"{R12_FOLDER}/decisions.md")
+            r, out = self.replay(d, repo, pr)
+            rd = out[0]["readings"]
+            self.assertEqual((rd["merge"]["verdict"], rd["repo"]["verdict"]),
+                             ("not read", "not read"))
+            self.assertIn("link", rd["merge"]["why"])
+            self.assertEqual(out[0]["verdict"], "not read")
+            self.assertNotEqual(rd["head"]["verdict"], "not read", "no link at the head")
+            text = (d / "out.json").read_text(encoding="utf-8") + r.stdout + r.stderr
+            for word in ("ZZ9", "saffron"):
+                self.assertNotIn(word, text)
+            self.assertEqual([p for p in (d / "out-scratch").rglob("*") if p.is_symlink()], [])
+
+    def test_a_link_elsewhere_in_the_repository_is_checked_out_as_a_plain_file(self):
+        with tmp() as d:
+            d = Path(d)
+            repo, pr = self.linked(d, "notes.md")
+            _, out = self.replay(d, repo, pr)
+            self.assertNotEqual(out[0]["readings"]["repo"]["verdict"], "not read")
+            work = d / "out-scratch" / "work"
+            self.assertTrue((work / "notes.md").is_file())
+            self.assertEqual([p for p in (d / "out-scratch").rglob("*") if p.is_symlink()], [])
+
+    def test_a_checker_that_does_not_end_is_not_read(self):
+        rc = load("replay_checkers")
+        with tmp() as d:
+            d = Path(d)
+            (d / "check_pr.py").write_text("import time\ntime.sleep(8)\n", encoding="utf-8")
+            rc.TIMEOUT = 1
+            got = rc.checker(d, "check_pr.py", [], d)
+            self.assertEqual(got["verdict"], "not read")
+            self.assertIn("did not end", got["why"])
+
+    def test_a_commit_id_that_is_none_is_never_given_to_git(self):
+        with tmp() as d:
+            d = Path(d)
+            repo, pr = self.brief_repo(d)
+            pr["headRefOid"] = "--output=x"
+            _, out = self.replay(d, repo, pr)
+            self.assertIn("is no commit id", out[0]["error"])
+            self.assertNotIn("readings", out[0])
+
+    def test_the_reference_holds_the_scripts_usage(self):
+        rc = load("replay_checkers")
+        ref = (HERE / "replay_checkers.md").read_text(encoding="utf-8")
+        block = re.search(r"^## Usage\n\n```\n(.*?)```$", ref, re.S | re.M)
+        self.assertIsNotNone(block, "replay_checkers.md has a ## Usage fenced block")
+        self.assertEqual(block.group(1).rstrip("\n"),
+                         re.sub(r"(?m)^    ", "", rc.usage()).rstrip("\n"))
+        self.assertIn("```mermaid", ref.split("\n## ")[0], "a Mermaid flowchart at the top")
+        r = subprocess.run([sys.executable, "-B", str(self.SCRIPT)], capture_output=True,
+                           text=True)
+        self.assertEqual((r.returncode, r.stderr.strip()), (2, rc.usage().strip()))
+
+    def raw(self, d, repo, prs, scratch, *extra, numbers=None, name="out"):
+        """The script on a list of pull requests; the completed process, never checked."""
+        data = d / f"{name}-prs.json"
+        data.write_text(json.dumps(prs), encoding="utf-8")
+        nums = numbers or [str(p["number"]) for p in prs]
+        return subprocess.run([sys.executable, "-B", str(self.SCRIPT), str(repo), str(HERE),
+                               str(scratch), str(d / f"{name}.json"), *nums,
+                               "--pr-data", str(data), *extra], capture_output=True, text=True)
+
+    def test_a_pull_request_with_no_record_is_skipped_by_the_second_pass(self):
+        with tmp() as d:
+            d = Path(d)
+            repo, pr = self.brief_repo(d)
+            git(repo, "checkout", "-q", "-b", "shelf")
+            commit(repo, "chore: tidy the shelf", "2026-10-21T09:00:00", {"shelf.txt": "spoon\n"})
+            head = git(repo, "rev-parse", "HEAD")
+            git(repo, "checkout", "-q", "main")
+            merge(repo, "shelf", "2026-10-22T09:00:00")
+            other = {"number": 8, "title": "chore: tidy the shelf", "body": "Tidy the shelf.\n",
+                     "headRefOid": head, "headRefName": "shelf",
+                     "mergeCommit": {"oid": git(repo, "rev-parse", "HEAD")},
+                     "mergedAt": "2026-10-22T09:00:00Z"}
+            r = self.raw(d, repo, [pr, other], d / "s")
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            out = json.loads((d / "out.json").read_text(encoding="utf-8"))
+            self.assertEqual([x["pr"] for x in out], [7, 8])
+            self.assertEqual(out[0]["readings"]["merge"]["verdict"], "PASS")
+            self.assertNotEqual(out[0]["readings"]["repo"]["verdict"], "not read")
+            self.assertEqual(out[1]["kind"], "none")
+            self.assertNotIn("repo", out[1].get("readings") or {})
+
+    def test_a_repository_inside_the_scratch_folder_is_refused_and_kept(self):
+        with tmp() as d:
+            d = Path(d)
+            scratch = d / "s"
+            repo, pr = self.brief_repo(d, path=scratch / "work")
+            r = self.raw(d, repo, [pr], scratch)
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+            self.assertIn("UNUSABLE", r.stderr)
+            self.assertTrue((repo / ".git").is_dir())
+            self.assertFalse((d / "out.json").exists())
+
+    def test_a_subfolder_of_a_work_tree_is_refused(self):
+        with tmp() as d:
+            d = Path(d)
+            repo, pr = self.brief_repo(d)
+            commit(repo, "docs: a shelf", "2026-10-23T09:00:00", {"shelf/lid.txt": "lid\n"})
+            r = self.raw(d, repo / "shelf", [pr], repo / "scratch")
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+            self.assertIn("UNUSABLE", r.stderr)
+            self.assertEqual(git(repo, "status", "--porcelain", "--ignored"), "")
+
+    def test_a_scratch_folder_that_holds_other_files_is_refused_untouched(self):
+        with tmp() as d:
+            d = Path(d)
+            repo, pr = self.brief_repo(d)
+            scratch = d / "s"
+            (scratch / "rec1").mkdir(parents=True)
+            (scratch / "rec1" / "pot.txt").write_text("soup\n", encoding="utf-8")
+            (scratch / "spoon.txt").write_text("spoon\n", encoding="utf-8")
+            r = self.raw(d, repo, [pr], scratch)
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+            self.assertIn("UNUSABLE", r.stderr)
+            self.assertEqual(sorted(p.relative_to(scratch).as_posix()
+                                    for p in scratch.rglob("*")),
+                             ["rec1", "rec1/pot.txt", "spoon.txt"])
+
+    def test_a_second_run_in_the_same_scratch_folder_works(self):
+        with tmp() as d:
+            d = Path(d)
+            repo, pr = self.brief_repo(d)
+            for name in ("one", "two"):
+                r = self.raw(d, repo, [pr], d / "s", name=name)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertTrue((d / "s" / ".replay_checkers").is_file())
+            out = json.loads((d / "two.json").read_text(encoding="utf-8"))
+            self.assertEqual(out[0]["verdict"], "PASS")
+
+    def test_a_plan_folder_with_a_non_ascii_name_is_read(self):
+        with tmp() as d:
+            d = Path(d)
+            repo, pr = self.brief_repo(d, folder="docs/plans/2026-10-18-soup-1-crème")
+            _, out = self.replay(d, repo, pr)
+            self.assertEqual(out[0]["kind"], "brief")
+            self.assertEqual(out[0]["folder"], "docs/plans/2026-10-18-soup-1-crème")
+            self.assertEqual(out[0]["readings"]["merge"]["verdict"], "PASS")
+            self.assertNotEqual(out[0]["readings"]["repo"]["verdict"], "not read")
+
+    def test_a_ticket_file_with_a_non_ascii_name_is_read(self):
+        with tmp() as d:
+            d = Path(d)
+            name = ".beans/t-0001--the-parser-keeps-the-crème.md"
+            repo, pr = self.trivial_repo(d, ticket_file=name)
+            _, out = self.replay(d, repo, pr)
+            self.assertEqual((out[0]["kind"], out[0]["ticket_file"]), ("trivial", name))
+            self.assertNotEqual(out[0]["readings"]["merge"]["verdict"], "not read")
+
+    def test_the_plan_folder_is_chosen_at_each_commit(self):
+        with tmp() as d:
+            d = Path(d)
+            moved = "docs/plans/done/2026-10-18-soup-1-lid"
+            repo, pr = self.brief_repo(d, later_row=False, moved=moved)
+            body = d / "body.md"
+            body.write_text(pr["body"], encoding="utf-8")
+            _, out = self.replay(d, repo, pr)
+            rd = out[0]["readings"]
+            self.assertEqual(rd["merge"]["out"],
+                             self.direct("check_pr.py", repo / moved / "plan.md", body))
+            self.assertNotEqual(rd["merge"]["verdict"], "not read")
+            self.assertEqual(out[0]["folder"], moved)
+            self.assertNotEqual(rd["head"]["verdict"], "not read")
+            self.assertNotEqual(rd["freeze"]["verdict"], "not read")
+            self.assertNotEqual(rd["repo"]["verdict"], "not read")
+
+    def test_the_second_pass_sees_every_ref_of_the_store(self):
+        with tmp() as d:
+            d = Path(d)
+            repo, pr = self.brief_repo(d, decisions=GOOD_DECISIONS, later_row=False)
+            _, before = self.replay(d, repo, pr, name="before")
+            self.assertNotIn("P16", before[0]["readings"]["repo"]["verdict"])
+            commit(repo, "plan(soup-1): one more decision", "2026-10-25T09:00:00",
+                   {f"{R12_FOLDER}/decisions.md": GOOD_DECISIONS + "2026-10-25 | D9 DEFAULT | "
+                    "a wooden spoon | it stirs\n"})
+            git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+            git(repo, "reset", "-q", "--hard", "HEAD~1")
+            _, out = self.replay(d, repo, pr, name="after")
+            self.assertIn("P16", out[0]["readings"]["repo"]["verdict"])
+            self.assertEqual(out[0]["readings"]["merge"]["verdict"],
+                             before[0]["readings"]["merge"]["verdict"])
+
+    def test_an_empty_head_keeps_the_merge_and_freeze_readings(self):
+        # adapted: an empty or missing head once dropped the whole record; now the merge and
+        # freeze readings stay, and the head and repo readings say why they were not read
+        why = "the pull request data names no head commit"
+        with tmp() as d:
+            d = Path(d)
+            repo, pr = self.brief_repo(d)
+            _, full = self.replay(d, repo, pr, name="full")
+            for name, head in (("empty", ""), ("null", None), ("missing", "drop")):
+                p = dict(pr)
+                if head == "drop":
+                    del p["headRefOid"]
+                else:
+                    p["headRefOid"] = head
+                r, out = self.replay(d, repo, p, name=name)
+                text = (d / f"{name}.json").read_text(encoding="utf-8") + r.stdout
+                self.assertNotIn("None", text)
+                rd = out[0]["readings"]
+                for tag in ("merge", "freeze"):
+                    self.assertEqual((rd[tag]["verdict"], rd[tag]["out"]),
+                                     (full[0]["readings"][tag]["verdict"],
+                                      full[0]["readings"][tag]["out"]))
+                    self.assertNotIn("None", rd[tag]["command"])
+                self.assertEqual(out[0]["verdict"], full[0]["verdict"])
+                for tag in ("head", "repo"):
+                    self.assertEqual((rd[tag]["verdict"], rd[tag]["why"]), ("not read", why))
+                self.assertNotIn("error", out[0])
+
+    MARKER_TEXT = "made by replay_checkers.py, which may delete work, fetched and rec<k> here\n"
+
+    def call(self, repo, scratch, out, prs=None, skill=HERE, d=None):
+        """The script with these folders; the completed process, never checked."""
+        extra = []
+        if prs is not None:
+            data = Path(d) / "call-prs.json"
+            data.write_text(json.dumps(prs), encoding="utf-8")
+            extra = ["--pr-data", str(data)]
+        return subprocess.run([sys.executable, "-B", str(self.SCRIPT), str(repo), str(skill),
+                               str(scratch), str(out), "7", *extra],
+                              capture_output=True, text=True)
+
+    def marked(self, scratch):
+        scratch.mkdir(parents=True, exist_ok=True)
+        (scratch / ".replay_checkers").write_text(self.MARKER_TEXT, encoding="utf-8")
+        return scratch
+
+    def worktree(self, main, where):
+        git(main, "worktree", "add", "-q", "--detach", str(where))
+        return where
+
+    def test_a_worktree_whose_repository_sits_in_the_scratch_folder_is_refused(self):
+        with tmp() as d:
+            d = Path(d)
+            scratch = self.marked(d / "s")
+            main, pr = self.brief_repo(d, path=scratch / "rec1")
+            wt = self.worktree(main, d / "wt")
+            r = self.call(wt, scratch, d / "o.json", [pr], d=d)
+            self.assertTrue((main / R12_FOLDER / "plan.md").is_file(), "the repository is kept")
+            self.assertEqual(git(main, "status", "--porcelain"), "")
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+            self.assertIn("git folder", r.stderr)
+            self.assertFalse((d / "o.json").exists())
+
+    def test_a_link_named_work_fetched_or_rec_is_refused(self):
+        for name in ("work", "fetched", "rec1"):
+            with self.subTest(name=name), tmp() as d:
+                d = Path(d)
+                remote, pr = self.brief_repo(d)
+                local = new_repo(d / "local")  # it lacks the head and the merge: fetched is used
+                git(local, "fetch", "-q", str(remote), f"{pr['plan']}:refs/heads/plan")
+                git(local, "remote", "add", "origin", str(remote))
+                target = local / "empty"
+                target.mkdir()
+                scratch = self.marked(d / "s")
+                os.symlink(target, scratch / name)
+                r = self.raw(d, local, [pr], scratch)
+                self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                self.assertIn("UNUSABLE", r.stderr)
+                self.assertEqual(list(target.iterdir()), [])
+                self.assertFalse((d / "out.json").exists())
+
+    def case_blind(self, d):
+        probe = Path(d) / "case-probe"
+        probe.write_text("", encoding="utf-8")
+        blind = (Path(d) / "CASE-PROBE").exists()
+        probe.unlink()
+        if not blind:
+            self.skipTest("the file system tells letter cases apart")
+
+    def test_a_scratch_folder_inside_the_repository_in_another_case_is_refused(self):
+        with tmp() as d:
+            d = Path(d)
+            self.case_blind(d)
+            repo, pr = self.brief_repo(d)
+            r = self.call(repo, d / "REPO" / "scratch", d / "o.json", [pr], d=d)
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+            self.assertFalse((repo / "scratch").exists())
+            self.assertEqual(git(repo, "status", "--porcelain", "--ignored"), "")
+
+    def test_an_output_inside_the_repository_in_another_case_is_refused(self):
+        with tmp() as d:
+            d = Path(d)
+            self.case_blind(d)
+            repo, pr = self.brief_repo(d)
+            r = self.call(repo, d / "s", d / "REPO" / "o.json", [pr], d=d)
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+            self.assertFalse((repo / "o.json").exists())
+            self.assertEqual(git(repo, "status", "--porcelain", "--ignored"), "")
+
+    def test_the_repository_spelled_in_another_case_is_accepted(self):
+        with tmp() as d:
+            d = Path(d)
+            self.case_blind(d)
+            repo, pr = self.brief_repo(d)
+            r = self.call(d / "REPO", d / "s", d / "o.json", [pr], d=d)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            out = json.loads((d / "o.json").read_text(encoding="utf-8"))
+            self.assertEqual(out[0]["verdict"], "PASS")
+
+    # third pass: the git folder of the repository is the repository too
+    def test_an_output_or_a_scratch_folder_inside_the_git_folder_is_refused(self):
+        with tmp() as d:
+            d = Path(d)
+            main, pr = self.brief_repo(d)
+            wt = self.worktree(main, d / "wt")
+            config = (main / ".git" / "config").read_bytes()
+            for scratch, outp in ((d / "s", main / ".git" / "config"),
+                                  (d / "s", main / ".git" / "o.json"),
+                                  (main / ".git" / "scr", d / "o.json")):
+                with self.subTest(scratch=scratch.name, outp=outp.name):
+                    r = self.call(wt, scratch, outp, [pr], d=d)
+                    self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                    self.assertIn("git folder", r.stderr)
+            self.assertEqual((main / ".git" / "config").read_bytes(), config)
+            self.assertFalse((main / ".git" / "o.json").exists())
+            self.assertFalse((main / ".git" / "scr").exists())
+            self.assertFalse((d / "s").exists())
+            self.assertEqual(git(main, "status", "--porcelain", "--ignored"), "")
+
+    # fourth pass: no output and no scratch folder under a folder named .git, whose ever it is
+    # (a submodule's git folder lies in its parent's)
+    def test_an_output_or_a_scratch_folder_under_a_folder_named_git_is_refused(self):
+        with tmp() as d:
+            d = Path(d)
+            repo, pr = self.brief_repo(d)
+            other = new_repo(d / "parent")
+            config = (other / ".git" / "config").read_bytes()
+            for scratch, outp in ((d / "s", other / ".git" / "config"),
+                                  (d / "s", other / ".git" / "modules" / "o.json"),
+                                  (other / ".git" / "s", d / "o.json"),
+                                  (d / "s", d / "x" / ".GIT" / "o.json")):
+                with self.subTest(scratch=str(scratch.relative_to(d)),
+                                  outp=str(outp.relative_to(d))):
+                    r = self.call(repo, scratch, outp, [pr], d=d)
+                    self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                    self.assertIn("a folder named `.git`", r.stderr)
+            self.assertEqual((other / ".git" / "config").read_bytes(), config)
+            self.assertFalse((other / ".git" / "modules").exists())
+            self.assertFalse((other / ".git" / "s").exists())
+            self.assertFalse((d / "s").exists())
+            self.assertFalse((d / "x").exists())
+
+    # fourth pass: a path that runs through a file, or a folder that cannot be read or written,
+    # is unusable input (exit 2), before anything is written
+    def test_an_output_or_a_scratch_folder_that_cannot_be_used_is_refused(self):
+        with tmp() as d:
+            d = Path(d)
+            repo, pr = self.brief_repo(d)
+            (d / "plain").write_text("keep\n", encoding="utf-8")
+            cases = [("under a file", d / "s", d / "plain" / "o.json"),
+                     ("under a file", d / "plain" / "s", d / "o.json")]
+            locked, frozen = d / "locked", d / "frozen.json"
+            if getattr(os, "geteuid", lambda: 1)() != 0:  # root reads and writes everything
+                locked.mkdir()
+                frozen.write_text("[]\n", encoding="utf-8")
+                frozen.chmod(0o400)
+                cases += [(mode, s, o) for mode in (0o000, 0o500)
+                          for s, o in ((d / "s", locked / "o.json"), (locked / "s", d / "o.json"))]
+                cases.append(("read-only output", d / "s", frozen))
+            try:
+                for mode, scratch, outp in cases:
+                    if isinstance(mode, int):
+                        locked.chmod(mode)
+                    with self.subTest(mode=mode, scratch=scratch.name, outp=outp.name):
+                        r = self.call(repo, scratch, outp, [pr], d=d)
+                        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                        self.assertIn("UNUSABLE", r.stderr)
+                        self.assertNotIn("Traceback", r.stderr)
+                        self.assertFalse((d / "s").exists())
+                        self.assertFalse((d / "o.json").exists())
+            finally:
+                if locked.exists():
+                    locked.chmod(0o700)
+            self.assertEqual((d / "plain").read_text(encoding="utf-8"), "keep\n")
+            if frozen.exists():
+                self.assertEqual(frozen.read_text(encoding="utf-8"), "[]\n")
+            self.assertEqual(list(locked.iterdir()) if locked.exists() else [], [])
+
+    # last pass: a path through a loop of links is unusable input, not a crash
+    def test_a_path_through_a_loop_of_links_is_refused(self):
+        with tmp() as d:
+            d = Path(d)
+            repo, pr = self.brief_repo(d)
+            os.symlink(d / "loop-b", d / "loop-a")
+            os.symlink(d / "loop-a", d / "loop-b")
+            for scratch, outp in ((d / "s", d / "loop-a"), (d / "s", d / "loop-a" / "o.json"),
+                                  (d / "loop-a" / "s", d / "o.json")):
+                with self.subTest(scratch=scratch.name, outp=outp.name):
+                    r = self.call(repo, scratch, outp, [pr], d=d)
+                    self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                    self.assertIn("UNUSABLE", r.stderr)
+                    self.assertNotIn("Traceback", r.stderr)
+                    self.assertFalse((d / "s").exists())
+                    self.assertFalse((d / "o.json").exists())
+
+    # last pass: an output that cannot be written when the run ends is unusable input too
+    def test_an_output_that_cannot_be_written_at_the_end_is_refused(self):
+        if getattr(os, "geteuid", lambda: 1)() == 0:
+            self.skipTest("root writes everywhere")
+        with tmp() as d:
+            d = Path(d)
+            repo, pr = self.brief_repo(d)
+            (d / "prs.json").write_text(json.dumps([pr]), encoding="utf-8")
+            (d / "out").mkdir()
+            rp = load("replay_checkers")
+            first = rp.first_pass
+
+            def locking(*a, **kw):  # the folder turns write-protected while the run reads
+                (d / "out").chmod(0o500)
+                return first(*a, **kw)
+            err = io.StringIO()
+            try:
+                rp.first_pass = locking
+                with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                    code = rp.main([str(repo), str(HERE), str(d / "s"), str(d / "out" / "o.json"),
+                                    "7", "--pr-data", str(d / "prs.json")])
+            finally:
+                rp.first_pass = first
+                (d / "out").chmod(0o700)
+            self.assertEqual(code, 2, err.getvalue())
+            self.assertIn("UNUSABLE: the output cannot be written", err.getvalue())
+            self.assertNotIn("Traceback", err.getvalue())
+            self.assertEqual(list((d / "out").iterdir()), [])
+
+    # last pass: and so is a scratch folder that cannot be made once the checks are done
+    def test_a_scratch_folder_that_cannot_be_made_is_refused(self):
+        if getattr(os, "geteuid", lambda: 1)() == 0:
+            self.skipTest("root writes everywhere")
+        with tmp() as d:
+            d = Path(d)
+            repo, pr = self.brief_repo(d)
+            (d / "prs.json").write_text(json.dumps([pr]), encoding="utf-8")
+            (d / "kept").mkdir()
+            rp = load("replay_checkers")
+            checks, err = rp.check_paths, io.StringIO()
+            try:
+                rp.check_paths = lambda *a: None  # as if the folder was locked after the checks
+                (d / "kept").chmod(0o500)
+                with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                    code = rp.main([str(repo), str(HERE), str(d / "kept" / "s"),
+                                    str(d / "o.json"), "7", "--pr-data", str(d / "prs.json")])
+            finally:
+                rp.check_paths = checks
+                (d / "kept").chmod(0o700)
+            self.assertEqual(code, 2, err.getvalue())
+            self.assertIn("UNUSABLE: the scratch folder cannot be made", err.getvalue())
+            self.assertNotIn("Traceback", err.getvalue())
+            self.assertEqual(list((d / "kept").iterdir()), [])
+            self.assertFalse((d / "o.json").exists())
+
+    # third pass: an output that is a folder is refused before anything is written
+    def test_an_output_that_is_a_folder_is_refused(self):
+        with tmp() as d:
+            d = Path(d)
+            repo, pr = self.brief_repo(d)
+            (d / "outdir").mkdir()
+            r = self.call(repo, d / "s", d / "outdir", [pr], d=d)
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+            self.assertIn("UNUSABLE", r.stderr)
+            self.assertFalse((d / "s").exists())
+
+    # third pass: a scratch folder that does not exist yet is compared with letter case ignored
+    def test_an_output_inside_a_scratch_folder_still_to_be_made_in_another_case(self):
+        with tmp() as d:
+            d = Path(d)
+            self.case_blind(d)
+            repo, pr = self.brief_repo(d)
+            r = self.call(repo, d / "New" / "S", d / "new" / "s" / "o.json", [pr], d=d)
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+            self.assertFalse((d / "New").exists())
+
+    # third pass: a field of the pull request data of the wrong type is an error, not a crash
+    def test_a_field_of_the_wrong_type_is_an_error_of_its_record(self):
+        for field, value in (("body", 5), ("mergedAt", 20261020), ("title", ["a"]),
+                             ("headRefName", {"a": 1})):
+            with self.subTest(field=field), tmp() as d:
+                d = Path(d)
+                repo, pr = self.brief_repo(d)
+                r = self.call(repo, d / "s", d / "o.json", [dict(pr, **{field: value})], d=d)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                out = json.loads((d / "o.json").read_text(encoding="utf-8"))
+                self.assertEqual(out[0].get("error"),
+                                 f"the pull request data holds a {field} that is no text")
+                self.assertEqual(out[0].get("readings", {}), {})
+
+    def test_a_marker_with_other_content_is_refused_untouched(self):
+        with tmp() as d:
+            d = Path(d)
+            repo, pr = self.brief_repo(d)
+            scratch = d / "s"
+            files = {"rec1/pot.txt": "soup\n", "work/pot.txt": "stew\n",
+                     ".replay_checkers": "my notes"}
+            for name, text in files.items():
+                (scratch / name).parent.mkdir(parents=True, exist_ok=True)
+                (scratch / name).write_text(text, encoding="utf-8")
+            r = self.raw(d, repo, [pr], scratch)
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+            self.assertIn(".replay_checkers", r.stderr)
+            self.assertEqual({p.relative_to(scratch).as_posix(): p.read_text(encoding="utf-8")
+                              for p in scratch.rglob("*") if p.is_file()}, files)
+
+    def test_a_bare_repository_is_refused_with_its_own_message(self):
+        with tmp() as d:
+            d = Path(d)
+            bare = d / "pot.git"
+            git(d, "init", "-q", "--bare", str(bare))
+            r = self.call(bare, d / "s", d / "o.json")
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+            self.assertIn("a bare repository is not read: give a work tree", r.stderr)
+            self.assertNotIn("a folder in it", r.stderr)
+            self.assertFalse((d / "s").exists())
+
+    def test_a_commit_id_that_is_no_string_is_a_malformed_id(self):
+        with tmp() as d:
+            d = Path(d)
+            repo, pr = self.brief_repo(d)
+            for name, key, value in (("num", "headRefOid", 12345678),
+                                     ("list", "headRefOid", ["abc1234"]),
+                                     ("merge", "mergeCommit", {"oid": 1234567})):
+                p = dict(pr, **{key: value})
+                r = self.raw(d, repo, [p], d / f"{name}-s", name=name)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                out = json.loads((d / f"{name}.json").read_text(encoding="utf-8"))
+                self.assertIn("is no commit id", out[0]["error"])
+                self.assertNotIn("readings", out[0])
+
+    def test_an_output_inside_the_scratch_folder_is_refused(self):
+        with tmp() as d:
+            d = Path(d)
+            repo, pr = self.brief_repo(d)
+            r = self.call(repo, d / "s", d / "s" / "o.json", [pr], d=d)
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+            self.assertFalse((d / "s").exists())
+            scratch = self.marked(d / "t")
+            r = self.call(repo, scratch, scratch / "rec1" / "o.json", [pr], d=d)
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+            self.assertEqual(sorted(p.name for p in scratch.iterdir()), [".replay_checkers"])
+
+    def test_a_repository_inside_an_empty_scratch_folder_is_refused_by_its_own_guard(self):
+        with tmp() as d:
+            d = Path(d)
+            main, pr = self.brief_repo(d)
+            scratch = d / "s"
+            scratch.mkdir()
+            wt = self.worktree(main, scratch / "pot")  # its git folders lie outside
+            r = self.call(wt, scratch, d / "o.json", [pr], d=d)
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+            self.assertIn("the repository and the skill folder are outside the scratch folder",
+                          r.stderr)
+            self.assertTrue((wt / R12_FOLDER / "plan.md").is_file())
+
+    def test_a_repository_inside_a_marked_scratch_folder_is_refused_and_kept(self):
+        with tmp() as d:
+            d = Path(d)
+            main, pr = self.brief_repo(d)
+            scratch = self.marked(d / "s")
+            wt = self.worktree(main, scratch / "rec1")  # its git folders lie outside
+            r = self.call(wt, scratch, d / "o.json", [pr], d=d)
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+            self.assertTrue((wt / R12_FOLDER / "plan.md").is_file())
+            self.assertFalse((d / "o.json").exists())
+
+    def test_a_skill_folder_inside_a_marked_scratch_folder_is_refused_and_kept(self):
+        with tmp() as d:
+            d = Path(d)
+            repo, pr = self.brief_repo(d)
+            scratch = self.marked(d / "s")
+            skill = scratch / "rec1" / "shawarma"
+            shutil.copytree(HERE, skill, ignore=shutil.ignore_patterns("__pycache__"))
+            r = self.call(repo, scratch, d / "o.json", [pr], skill=skill, d=d)
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+            self.assertTrue((skill / "check_pr.py").is_file())
+            self.assertFalse((d / "o.json").exists())
+
+    def test_a_marker_that_is_a_link_is_refused(self):
+        with tmp() as d:
+            d = Path(d)
+            repo, pr = self.brief_repo(d)
+            real = d / "real-marker"
+            real.write_text(self.MARKER_TEXT, encoding="utf-8")
+            scratch = d / "s"
+            (scratch / "rec1").mkdir(parents=True)
+            (scratch / "rec1" / "pot.txt").write_text("soup\n", encoding="utf-8")
+            os.symlink(real, scratch / ".replay_checkers")
+            r = self.raw(d, repo, [pr], scratch)
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+            self.assertTrue((scratch / "rec1" / "pot.txt").is_file())
+            self.assertTrue((scratch / ".replay_checkers").is_symlink())
+
+    def lane(self):
+        js = self.JS.read_text(encoding="utf-8")
+        return js, norm_ws(js[js.index("You replay the method's own checkers"):
+                              js.index("label: 'replay:checkers'")])
+
+    def test_the_replay_lane_runs_the_script_and_the_merge_reading_decides(self):
+        js, prompt = self.lane()
+        for words in ("replay_checkers.py", "${A.skillDir}/replay_checkers.py",
+                      "once for the host", "--redact repo-<n>",
+                      "the merge reading is the record's verdict", "head_verdict",
+                      "never read a record by hand to change a verdict"):
+            self.assertIn(words, prompt)
+        self.assertNotIn("at the PR head for check_pr", prompt)
+        header = js[:js.index("export const meta")]
+        self.assertIn("replay_checkers.py", header)
+        self.assertIn("at the merge commit", norm_ws(header))
+
+    def test_check_replay_reads_the_head_verdict_and_asks_md_lines(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        probe = r"""
+const fs = require('fs');
+const src = fs.readFileSync(process.argv[1], 'utf8');
+const a = src.indexOf('const checkReplay = r => {'), z = src.indexOf('\nconst replayChecked');
+const make = new Function('A', src.slice(a, z) + '\nreturn checkReplay');
+const rec = extra => Object.assign({ repo: 'repo-2', record: 'repo-2#3', checker: 'check_pr',
+  verdict: 'PASS', command: 'x' }, extra);
+const cand = line => ({ repo: 'repo-2', record: 'repo-2#3', refusal: 'P4', why_allowed: line });
+const run = (records, cands) => {
+  const out = make({ repos: ['/other/repo-two'], outDir: '/out' })({ records,
+    candidates: cands || [], skipped_repos: [] });
+  console.log(out.fail ? 'DROPPED: ' + out.fail : JSON.stringify(out.records[0]));
+};
+run([rec({ head_verdict: 'P4' })]);
+run([rec({})]);
+run([rec({ head_verdict: 'the head lacks a row' })]);
+run([rec({})], [cand('asks.md:12')]);
+run([rec({})], [cand('notes.md:12')]);
+"""
+        r = subprocess.run([node, "-e", probe, str(self.JS)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        kept = ('{"repo":"repo-2","record":"repo-2#3","checker":"check_pr","verdict":"PASS",'
+                '%s"command":"check_pr <repo-2#3>"}')
+        free = ("DROPPED: a candidate carries free text where rule ids and a method line are "
+                "required")
+        self.assertEqual(r.stdout.splitlines(), [
+            kept % '"head_verdict":"P4",', kept % "",
+            "DROPPED: a record head verdict is not PASS or rule ids", kept % "", free])
+
+
+# ---- 0.12.0, a script fix between retros: a header wrapped between `skill` and its version still
+# names the version; a brief written under 0.11 is not read under 0.12 ---------------------------
+
+# the four wrapped shapes ("coll" a collection's name, "soup" the skill's name)
+SHAPES = {"break, two words, the number": ("skill\ncoll soup {})", "0.10.1", (0, 10)),
+          "two words, break, the number": ("skill coll soup\n{})", "0.10.1", (0, 10)),
+          "break, the number": ("skill\n{})", "0.10.1", (0, 10)),
+          "one word, break, the number": ("skill coll\n{})", "0.11.0", (0, 11))}
+
+
+def wrapped(text, ver, shape="skill\ncoll soup {})"):
+    """The brief with `skill <ver>)` in its header wrapped in the given shape."""
+    out = text.replace(f"skill {ver})", shape.format(ver))
+    assert out != text
+    return out
+
+
+class WrappedHeader(unittest.TestCase):
+    maxDiff = None
+    HEAD = "Ticket `soup-1` · planned 2026-10-18 (a model; {}) at base `1a2b3c4 chore: base`"
+    # the version comes first in the parenthesis; an earlier `skill` ends a line of the header
+    AUTHORITY = ("Ticket `soup-1` · authority: ruling on the skill\n0.5 s budget · planned "
+                 "2026-10-18 (m; skill 0.12.0) at")
+    LESSONS = ("Ticket `soup-1` · Lessons read: grow the skill\n0.9 format note · planned "
+               "2026-10-18 (m; skill 0.12.0) at")
+
+    def test_header_version_reads_the_wrapped_shapes(self):
+        for name, (shape, ver, want) in SHAPES.items():
+            with self.subTest(name):
+                self.assertEqual(cp.header_version(self.HEAD.format(shape.format(ver)[:-1])), want)
+
+    def test_header_version_reads_a_wrapped_version_after_marks_and_line_ends(self):
+        for name, head in (
+                ("a quote marker", "> " + self.HEAD.format("skill\n> coll soup 0.11.1")),
+                ("leading spaces", self.HEAD.format("skill\n    0.11.1")),
+                ("a tab", self.HEAD.format("skill coll soup\n\t0.11.1")),
+                ("Windows line ends", self.HEAD.format("skill\r\ncoll soup 0.11.1")),
+                ("a v", self.HEAD.format("skill coll soup\nv0.11.1")),
+                ("a third part x", self.HEAD.format("skill\n0.11.x")),
+                ("four parts", self.HEAD.format("skill\n0.11.1.2"))):
+            with self.subTest(name):
+                self.assertEqual(cp.header_version(head), (0, 11))
+
+    def test_header_version_reads_no_wrapped_number_that_is_not_the_version(self):
+        for name, head in (
+                ("no skill, no version", "planned 2026-10-18 (model 4.5) at base `x`"),
+                ("skill and name, no number", "planned 2026-10-18 (model 4.5; skill soup) at"),
+                ("skill and name wrapped, no number", "planned 2026-10-18 (model 4.5; skill\n"
+                 "soup) at base `bump 0.3.1`"),
+                ("name and version, no skill", "planned 2026-10-18 (model 4.5; soup\n0.9.0) at"),
+                ("outside any parenthesis", "planned 2026-10-18 by a model, skill\n0.11.1) at"),
+                ("number not closed at once", self.HEAD.format("skill\n0.11.1 beta")),
+                ("number then a comma", self.HEAD.format("skill\n0.11.1, rev 2")),
+                ("two line breaks", self.HEAD.format("skill\n\n0.11.1")),
+                ("two lines on", self.HEAD.format("skill\ncoll\nsoup 0.11.1")),
+                ("a middle dot after the word", self.HEAD.format("skill ·\n0.11.1")),
+                ("a middle dot before the number", self.HEAD.format("skill\n· 0.11.1")),
+                ("another parenthesis between", self.HEAD.format("skill (coll)\n0.11.1"))):
+            with self.subTest(name):
+                self.assertIsNone(cp.header_version(head))
+
+    def test_header_version_reads_no_number_after_skill_at_a_line_end_of_other_text(self):
+        # authority text or a pasted lessons listing: `skill` ends a line, a number opens the next
+        for name, head in (
+                ("authority", "Ticket `soup-1` · authority: the skill\n0.5 s timeout from the "
+                 "ticket · planned 2026-10-18"),
+                ("lessons", "Ticket `soup-1` · planned 2026-10-18 at base `x`. Lessons read:\n- "
+                 "2026-11-02 the skill\n0.10 rule on P7, matches §4"),
+                ("a folded ticket", "Ticket `soup-1` (+ folded skill\n0.3 sibling) · planned "
+                 "2026-10-18 at"),
+                ("another tool's v-number", "Ticket `soup-1` · authority: lint skill\nv0.4 of the "
+                 "linter · planned 2026-10-18"),
+                ("a section number", "Ticket `soup-1` · the skill\n2.3 of the ADR · planned "
+                 "2026-10-18")):
+            with self.subTest(name):
+                self.assertIsNone(cp.header_version(head))
+
+    # a parenthesis that is not the version's: `skill` ends a line in it, a number closes it
+    W12 = "planned 2026-10-18 (a model; skill\ncoll soup 0.12.0) at base `x`"
+    NOV = "planned 2026-10-18 (a model) at base `x`"
+    TRAPS = (
+        ("a folded ticket", "Ticket `soup-1` (+ folded `soup-2`: a bug in the skill\n"
+         "0.11.1) · {}"),
+        ("a measured figure", "Ticket `soup-1` · authority: spike S2 (the skill's cost ratio\n"
+         "was 0.8) · {}"),
+        ("a p-value", "Ticket `soup-1` · authority: eval E1 (skill pass rate fell, p\n"
+         "= 0.03) · {}"),
+        ("two lines before the break", "Ticket `soup-1` · authority: (ruling R2,\nthe skill\n"
+         "0.9) · {}"),
+        ("a pasted lesson", "Ticket `soup-1` · {}. Lessons read:\n- 2026-11-02 (the skill\n0.10) "
+         "matches §4"),
+        ("a ticket id", "Ticket `soup-1` (+ folded `skill-12`\n0.9) · {}"),
+        ("the word before the semicolon", "Ticket `soup-1` (skill soup;\nmodel 0.9) · {}"),
+        ("a semicolon and other words before the word", "Ticket `soup-1` (lid first; the skill\n"
+         "0.5) · {}"),
+        ("the semicolon on the line before", "Ticket `soup-1` (lid first;\nthen skill\n0.5) · {}"))
+
+    def test_header_version_reads_no_number_from_a_parenthesis_that_is_not_the_versions(self):
+        for name, head in self.TRAPS:
+            with self.subTest(name, own="a wrapped 0.12"):
+                self.assertEqual(cp.header_version(head.format(self.W12)), (0, 12))
+            with self.subTest(name, own="no version"):
+                self.assertIsNone(cp.header_version(head.format(self.NOV)))
+
+    def test_header_version_known_limit_reads_the_briefs_form_earlier_in_the_header(self):
+        # known and by design: the first parenthesis in the brief's own form is read, so the same
+        # form in other header text gives its number when no line names the version
+        trap = "Ticket `soup-1` · authority: (lid first; skill\n0.5) · {}"
+        self.assertEqual(cp.header_version(trap.format(self.W12)), (0, 5))
+        self.assertEqual(cp.header_version(trap.format(self.NOV)), (0, 5))
+        one_line = "planned 2026-10-18 (m; skill 0.12.0) at"  # the one-line reading still wins
+        self.assertEqual(cp.header_version(trap.format(one_line)), (0, 12))
+
+    def test_header_version_keeps_the_one_line_version_after_an_earlier_wrapped_skill(self):
+        for name, head in (("authority", self.AUTHORITY), ("lessons", self.LESSONS)):
+            with self.subTest(name):
+                self.assertEqual(cp.header_version(head), (0, 12))
+
+    def files(self, d, plan, body, decisions):
+        for name, text in (("plan.md", plan), ("body.md", body), ("decisions.md", decisions)):
+            (Path(d) / name).write_text(text, encoding="utf-8")
+        return [str(Path(d) / "plan.md"), str(Path(d) / "body.md")]
+
+    def bare(self):
+        """A record without 0.12's clause and risk fields and pasted readings."""
+        r = RulesRound12
+        dec = GOOD_DECISIONS.replace(" · clause 14", "").replace(" · clause 10", "").replace(
+            " · risk low", "")
+        return GOOD_BODY.replace(r.STYLE.format(r.SEEN), r.STYLE.format("")), dec
+
+    def test_check_pr_reads_a_wrapped_011_brief_as_the_one_line_brief(self):
+        body, dec = self.bare()
+        v11 = RulesRound12.V11
+        with tmp() as d:
+            one = main_out(cp, self.files(d, v11, body, dec))
+        self.assertEqual(one, (0, "M1 (clause, risk) not applicable (pre-v0.12 format)\n"
+                               "P3 (style) not applicable (pre-v0.12 format)\nPASS\n"))
+        for name in SHAPES:
+            with self.subTest(name), tmp() as d:
+                plan = wrapped(v11, "0.11.0", SHAPES[name][0])
+                self.assertEqual(main_out(cp, self.files(d, plan, body, dec)), one)
+                self.assertEqual(cp.brief_records(plan).version, (0, 11))
+
+    def test_check_pr_reads_a_012_brief_with_an_earlier_wrapped_skill_as_012(self):
+        body, dec = self.bare()
+        v12 = versioned(GOOD_BRIEF, "0.12.0")
+        with tmp() as d:
+            one = main_out(cp, self.files(d, v12, body, dec))
+        self.assertEqual(one[0], 1, one[1])
+        self.assertNotIn("not applicable", one[1])
+        for name, old, new in (
+                ("authority", "(lid first) ·", "(lid first), the skill\n0.5 s budget ·"),
+                ("lessons", "→ matches the run.", "→ matches the run; keep the skill\n0.9 rule.")):
+            with self.subTest(name), tmp() as d:
+                plan = v12.replace(old, new)
+                self.assertNotEqual(plan, v12)
+                self.assertEqual(cp.brief_records(plan).version, (0, 12))
+                self.assertEqual(main_out(cp, self.files(d, plan, body, dec)), one)
+        # the brief's own 0.12 wraps, after a parenthesis that holds `skill`, a break and a number
+        for name, shape in ((n, s[0]) for n, s in SHAPES.items()):
+            with self.subTest("a trap parenthesis, then the wrapped version", shape=name), \
+                    tmp() as d:
+                plan = wrapped(v12, "0.12.0", shape).replace(
+                    "(lid first) ·", "(lid first, see the skill\n0.5) ·")
+                self.assertIn("see the skill\n0.5)", plan)
+                self.assertEqual(cp.brief_records(plan).version, (0, 12))
+                self.assertEqual(main_out(cp, self.files(d, plan, body, dec)), one)
+
+    def test_freeze_check_reads_a_wrapped_011_brief_as_the_one_line_brief(self):
+        f = FreezeRound12
+        plan = f().plan("0.11.0")
+        self.assertEqual([x for x in run_fc(plan, decisions=f.GO_TWICE) if x.startswith("FAIL")],
+                         [])
+        for name in SHAPES:
+            shape = SHAPES[name][0]
+            with self.subTest("F10 go, a 0.11 reading", shape=name):
+                self.assertEqual(run_fc(wrapped(plan, "0.11.0", shape), decisions=f.GO_TWICE),
+                                 run_fc(plan, decisions=f.GO_TWICE))
+            for ver in ("0.11.1", "0.10.0"):
+                with self.subTest("F9 lessons, a 0.12 reading", shape=name, ver=ver):
+                    one = f().freeze(f.NONE, f.LESSONS + f.AFTER, ver=ver)
+                    two = f().freeze(wrapped(versioned(f.NONE, ver), ver, shape),
+                                     f.LESSONS + f.AFTER, ver=None)
+                    self.assertEqual(two, one)
+                    self.assertEqual(one[0], 0, one[1])
+        self.assertIn("F12 not applicable (pre-v0.11 format)",
+                      f().freeze(f.NONE, f.LESSONS + f.AFTER, ver="0.10.0")[1])
+
+    def test_freeze_check_reads_a_012_brief_with_an_earlier_wrapped_skill_as_012(self):
+        f = FreezeRound12
+        plan = f().plan("0.12.0")
+        one = run_fc(plan, decisions=f.GO_TWICE)
+        self.assertEqual(len(ids(one, "F10")), 3, one)
+        trap = plan.replace("(lid first) ·", "(lid first), the skill\n0.5 s budget ·")
+        self.assertNotEqual(trap, plan)
+        lines = re.compile(r"line \d+")  # the added line break moves each line number by one
+        self.assertEqual([lines.sub("line N", x) for x in run_fc(trap, decisions=f.GO_TWICE)],
+                         [lines.sub("line N", x) for x in one])
+        for name in SHAPES:
+            with self.subTest("a trap parenthesis, then the wrapped version", shape=name):
+                both = wrapped(plan, "0.12.0", SHAPES[name][0]).replace(
+                    "(lid first) ·", "(lid first, see the skill\n0.5) ·")
+                self.assertIn("see the skill\n0.5)", both)
+                self.assertEqual(
+                    [lines.sub("line N", x) for x in run_fc(both, decisions=f.GO_TWICE)],
+                    [lines.sub("line N", x) for x in one])
 
 
 class Counts(unittest.TestCase):
