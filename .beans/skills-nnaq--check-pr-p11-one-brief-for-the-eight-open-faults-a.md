@@ -7,7 +7,7 @@ priority: normal
 tags:
     - shawarma
 created_at: 2026-12-24T10:53:52Z
-updated_at: 2026-12-24T13:42:04Z
+updated_at: 2026-12-24T13:46:30Z
 ---
 
 Filed on 2026-12-24 after a step back on why the checkers keep drawing fault reports. This ticket is the one to plan from: one brief and one pull request for the P11 group, because its tickets share the same functions of `check_pr.py` (`gate_files`, `gate_change_fails`, `default_gate_fails`, `brief_records`).
@@ -72,3 +72,10 @@ Q1 (RULING), which files belong to a gate rule that runs a folder. Options: A ev
 Q2 (open), what a folder, `*` or `<x>` name in §3 excuses. Prototype over 5 harmless and 6 real gate changes, made up (no brief in this repository uses such a name in §3's file column): any file, 0 false alarms and 6 missed; any but existing test files, 0 and 3; only files added since the freeze, 2 and 0; nothing, 5 and 0.
 
 Plan paused: 1 question (Q2). Records: `docs/plans/2026-12-24-skills-nnaq-p11-gate-change/`.
+
+
+Q2 (RULING). Owner: "Go with reco" → **A**: a folder, `*` or `<x>` name in §3 excuses only files added since the freeze; an existing file is named by its path or a brace list, or a ruling row names it.
+
+Q3 (open), short names in §3. Prototype, P11 lines on PR 13 / PR 10: full paths only 14 / 7, excused when one file fits 8 / 3, the one that changed when several fit 2 / 2. Of 4 made-up real gate changes the last misses 2, the others 0. The first option of skills-e3vp, read literally (the root reading always counts as a match), still fails that ticket's own case. Also found: §3 `gate_lid.py` excuses a changed `tools/gate_lid.py` today (`in_s3` matches by suffix), a false PASS that each option closes.
+
+Plan paused: 1 question (Q3).
