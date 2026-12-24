@@ -7,7 +7,7 @@ priority: normal
 tags:
     - shawarma
 created_at: 2026-12-16T21:24:30Z
-updated_at: 2026-12-24T11:36:57Z
+updated_at: 2026-12-24T11:37:03Z
 ---
 
 Found by the round-12 retro (skill 0.12.0). The retro replayed the 0.12.0 checkers over the merged pull requests of four of the owner's other repositories, with the 0.12.0 draft's `replay_checkers.py`. The replay met five limits of that script. The counts below come from that replay and were not run again here. Each made-up case below was run with the 0.12.0 draft's script:
@@ -92,7 +92,7 @@ Plan paused: 2 questions. Triage: not trivial (five changes). The spike is done;
 Readings, all on the final sketch unless said otherwise:
 
 - `test_checks.py`, run by class in parallel parts: ran 295, failed 0 (base: 279). 16 tests are new. With the sketch out and the tests in, 11 of the 16 are red.
-- 28 mutants of the sketch: each turns at least one new test red. Two survived a first run and were read again after a test and a mutant were corrected.
+- 29 mutants of the sketch: each turns at least one new test red. Two survived a first run and were read again after a test and a mutant were corrected.
 - `replay_checkers.py` over 26 merged pull requests of this repository, base against sketch: 2 change. #3 (its brief names no version) is read under 0.7: 18 refusal lines at the merge become 12. #25 (it only closes a ticket) is listed apart instead of refused with 19 lines.
 - `node --test scripts/test/*.test.mjs`: 684 tests, 682 pass, 0 fail, on the first sketch; the later edits touch only the replay script, its reference and `test_checks.py`. The companion's tests: NOT RUN (the change touches no file of it).
 - Limits 4 and 5 were found in repositories this session does not read: their fixes ran on made-up cases only.
