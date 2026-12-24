@@ -1,0 +1,1 @@
+2026-12-24 | Q1 RULING | A · under a folder a gate rule runs, every changed file counts as a gate change unless §3 names that file or a §9 ruling row names it; a script the command names still needs a ruling row naming the rule · reco A · clause 10 | the owner: "go with reco, count every file in the folder"

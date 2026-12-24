@@ -3,10 +3,11 @@
 title: 'check_pr P11: one brief for the eight open faults, and a ruling on what counts as a gate change'
 status: todo
 type: epic
+priority: normal
 tags:
     - shawarma
 created_at: 2026-12-24T10:53:52Z
-updated_at: 2026-12-24T10:53:52Z
+updated_at: 2026-12-24T13:42:04Z
 ---
 
 Filed on 2026-12-24 after a step back on why the checkers keep drawing fault reports. This ticket is the one to plan from: one brief and one pull request for the P11 group, because its tickets share the same functions of `check_pr.py` (`gate_files`, `gate_change_fails`, `default_gate_fails`, `brief_records`).
@@ -62,3 +63,12 @@ What counts as "a gate changed"? The interview should settle at least:
 - Each of the eight tickets has a red test that turns green, or a ruling that closes it another way.
 - The existing P11 tests still pass, or the design answers say why one flips.
 - The replay prints no P11 refusal of a record the method allows.
+
+
+## Design interview (2026-12-24)
+
+Q1 (RULING), which files belong to a gate rule that runs a folder. Options: A every file under it, B test files and `conftest.py` only, C only files the command names, D a list in each brief (skill text, round 13). Prototype over 14 merged records and 13 made-up cases, 6 of them real gate changes: A missed 0, B 3, C 5. Owner: "go with reco, count every file in the folder" → **A**. A file is excused when §3 names it or a ruling row names it. How folder, `*` and short names in §3 excuse a file is a later question. Gap no option closes: a `conftest.py` above the folder is not seen (today too).
+
+Q2 (open), what a folder, `*` or `<x>` name in §3 excuses. Prototype over 5 harmless and 6 real gate changes, made up (no brief in this repository uses such a name in §3's file column): any file, 0 false alarms and 6 missed; any but existing test files, 0 and 3; only files added since the freeze, 2 and 0; nothing, 5 and 0.
+
+Plan paused: 1 question (Q2). Records: `docs/plans/2026-12-24-skills-nnaq-p11-gate-change/`.
