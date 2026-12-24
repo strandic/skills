@@ -56,3 +56,35 @@ One choice comes with the fix. M1 and F10 give such a pair the kind DEFAULT when
 ## Route
 
 A script matter. It can land between retros, with a failing test first, a patch version, a changelog line and the replay's output over the records merged since the last retro marker.
+
+## Plan paused (2026-12-24): 1 question
+
+Triage: not trivial (it relaxes a checker, and its worst case is a check that wrongly passes), and not settled (the choice named under Expected). Nothing is coded. Base: `d465ba9`.
+
+Readings, each run on that base:
+
+- The made-up case, through both checkers (`python3 -B probe.py skills/shawarma`): `freeze_check.py` prints the two F11 lines above, and `check_pr.py` prints `FAIL M1 decisions.md: E2 is in no §9 row, "whose ruling" cell, `unruled:` line or authority clause`. M1's 0.12 reading of a pair settles its kind, not whether the brief may leave it out.
+- The same case with E2 named in the `authority:` clause: F11 and M1 both pass.
+- The same go written as one RULING line, with no DEFAULT line before it: F11 and M1 both refuse it.
+- F11 changed alone, in a scratch copy: the freeze passes and M1 still refuses the record at the pull request.
+- F11 and M1 both changed, in a scratch copy: both pass. They also pass when the owner chose another option than the recommended one and the brief never names it.
+- The suite, `python3 test_checks.py`: `Ran 279 tests`, `OK` with either change. On the unchanged base, one of three full runs had one failure, while two other runs shared the machine. Its output was cut, so the test is not named. The two other runs read `OK`.
+- Old records in this repository (`python3 -B pairs.py`): 10 such pairs dated on or before the freeze, all in one brief (skills-cb5t, skill 0.11.0). Its `authority:` clause names them, `D1–D10`, and F11 passes.
+- `replay_checkers.py --no-second-pass` over the 19 merged pull requests that have a record: 0 F11 failures on the base. 57 readings, none changed with F11 and M1 both changed.
+
+What 0.11.1 said: SKILL.md made an explicit go a ruling. Its brief template asked the clause for "the ticket's rulings", without asking for ids. Its F11 and M1 already asked for the id in §9, an `unruled:` line or the clause.
+
+Not read: the reported record itself, which is in another repository. So it is unknown whether it holds the pair, and whether M1 refuses it too.
+
+### Q1 RULING: does an old record still have to name such a decision?
+
+> **What this is about:** when you said go to a listed decision under the old method, some briefs then left that decision out. The checker refuses those old briefs. We can keep refusing them, or let them pass. Letting them pass means changing two checks, and the checks would then also miss a decision you changed and the brief forgot. The recommendation is to keep refusing and close this ticket. It gives up a clean reading on one old record.
+
+- **A (recommended). Keep the refusal, close the ticket as not a fault.** No code changes.
+- **B. Let the pair pass in F11 and M1, before 0.12.** Clears the made-up case, and hides a changed decision that the brief never names.
+- **C. As B, only when the ruling took the recommendation.** Narrower; still changes M1. `unexecuted`: the filter is `took_reco`, which M1 and F10 already use.
+- **D. Change F11 only, as the ticket asks.** The same record is then refused by M1 at the pull request.
+
+Residue: none under A.
+
+unruled: none
