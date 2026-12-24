@@ -78,11 +78,11 @@ Not read: the reported record itself, which is in another repository. So it is u
 
 ### Q1 RULING: does an old record still have to name such a decision?
 
-> **What this is about:** when you said go to a listed decision under the old method, some briefs then left that decision out. The checker refuses those old briefs. We can keep refusing them, or let them pass. Letting them pass means changing two checks, and the checks would then also miss a decision you changed and the brief forgot. The recommendation is to keep refusing and close this ticket. It gives up a clean reading on one old record.
+> **What this is about:** when you said go to a listed decision under the old method, some briefs then left that decision out. The checker refuses those old briefs. We can keep refusing them, or let them pass. Letting them pass means loosening two checks for records nobody writes any more. The recommendation is to keep refusing and close this ticket. It gives up a clean reading on one old record.
 
 - **A (recommended). Keep the refusal, close the ticket as not a fault.** No code changes.
 - **B. Let the pair pass in F11 and M1, before 0.12.** Clears the made-up case, and hides a changed decision that the brief never names.
-- **C. As B, only when the ruling took the recommendation.** Narrower; still changes M1. `unexecuted`: the filter is `took_reco`, which M1 and F10 already use.
+- **C. As B, only when the ruling took the recommendation.** Run in a scratch copy: the made-up case passes both checkers, the changed decision is still refused by both, and the suite reads `Ran 279 tests`, `OK`. The best form if you want the old record to pass. It still changes M1.
 - **D. Change F11 only, as the ticket asks.** The same record is then refused by M1 at the pull request.
 
 Residue: none under A.
