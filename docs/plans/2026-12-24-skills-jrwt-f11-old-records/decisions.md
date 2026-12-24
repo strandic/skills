@@ -1,0 +1,1 @@
+2026-12-24 | Q1 RULING | A · an old record still names a ruled default; F11 stays as it is and skills-jrwt closes as not a fault · reco A | the human: "keep the refusal and close the ticket" · clause 7 · clause 10

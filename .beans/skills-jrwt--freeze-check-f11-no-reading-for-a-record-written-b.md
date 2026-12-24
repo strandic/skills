@@ -1,12 +1,13 @@
 ---
 # skills-jrwt
 title: 'freeze_check F11: no reading for a record written before 0.12, where M1 and F10 have one'
-status: todo
+status: scrapped
 type: bug
+priority: normal
 tags:
     - shawarma
 created_at: 2026-12-16T21:24:30Z
-updated_at: 2026-12-16T21:24:30Z
+updated_at: 2026-12-24T13:43:53Z
 ---
 
 Found by the round-12 retro (skill 0.12.0), in its replay over four of the owner's other repositories.
@@ -86,5 +87,13 @@ Not read: the reported record itself, which is in another repository. So it is u
 - **D. Change F11 only, as the ticket asks.** The same record is then refused by M1 at the pull request.
 
 Residue: none under A.
+
+unruled: none
+
+## Closed (2026-12-24): not a fault
+
+Q1 ruled A by the owner: "keep the refusal and close the ticket". F11 and M1 stay as they are, and no code changed. A record written before 0.12 still names a ruled default by its id: in a §9 row, an `unruled:` line or the `authority:` clause.
+
+Open tickets that name this one: skills-u6pt (F9 on a lessons file in another form) and skills-nnaq (the P11 umbrella), each as a pointer only. Nothing rests on it.
 
 unruled: none
