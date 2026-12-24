@@ -1,12 +1,13 @@
 ---
 # skills-y3v0
 title: 'replay_checkers: five limits met when replaying another host''s records'
-status: todo
+status: in-progress
 type: bug
+priority: normal
 tags:
     - shawarma
 created_at: 2026-12-16T21:24:30Z
-updated_at: 2026-12-16T21:24:30Z
+updated_at: 2026-12-24T11:36:57Z
 ---
 
 Found by the round-12 retro (skill 0.12.0). The retro replayed the 0.12.0 checkers over the merged pull requests of four of the owner's other repositories, with the 0.12.0 draft's `replay_checkers.py`. The replay met five limits of that script. The counts below come from that replay and were not run again here. Each made-up case below was run with the 0.12.0 draft's script:
@@ -82,3 +83,24 @@ Fix: compare ticket ids with folder and file names without letter case.
 ## Route
 
 A script matter. It can land between retros, with a failing test first, a patch version, a changelog line and the replay's output over the records merged since the last retro marker.
+
+
+## Plan (2026-12-24)
+
+Plan paused: 2 questions. Triage: not trivial (five changes). The spike is done; no brief is frozen. The sketch, with its tests and the reference, is `docs/plans/2026-12-24-skills-y3v0-replay-five-limits/sketch.patch`, on base `d465ba9`. The attack lane's two reports are in `reports/attack/` beside it.
+
+Readings, all on the final sketch unless said otherwise:
+
+- `test_checks.py`, run by class in parallel parts: ran 295, failed 0 (base: 279). 16 tests are new. With the sketch out and the tests in, 11 of the 16 are red.
+- 28 mutants of the sketch: each turns at least one new test red. Two survived a first run and were read again after a test and a mutant were corrected.
+- `replay_checkers.py` over 26 merged pull requests of this repository, base against sketch: 2 change. #3 (its brief names no version) is read under 0.7: 18 refusal lines at the merge become 12. #25 (it only closes a ticket) is listed apart instead of refused with 19 lines.
+- `node --test scripts/test/*.test.mjs`: 684 tests, 682 pass, 0 fail, on the first sketch; the later edits touch only the replay script, its reference and `test_checks.py`. The companion's tests: NOT RUN (the change touches no file of it).
+- Limits 4 and 5 were found in repositories this session does not read: their fixes ran on made-up cases only.
+
+**Q1, limit 1.** The ticket marks the fix "not ruled", and on 2026-12-16 the owner chose the check by hand for 0.12.0. A: the replay passes the release in force on the brief's plan date when the header gives no version (#3: 12 lines). B: leave it by hand (#3: 18 lines). Recommended: A.
+
+**Q2, limit 2.** The ticket's fix reads the last commit that changed the brief before the first code commit. Over the 14 merged briefs here that name a freeze commit, it reads another commit for 5 (#4, #10, #17, #18, #22). For #4, #17 and #22 that commit already holds changes made during the run, and #22 goes from PASS to a false F10. A: do so only when the commit named holds no whole brief (0 of 14 change; the ticket's made-up case passes). B: the ticket's rule. C: no change. Recommended: A.
+
+unruled: D1 a pull request with no plan line is listed apart and read by no checker — default yes
+unruled: D2 two rare cases of the wrong or no frozen brief stay, stated in the reference — default yes
+unruled: D3 the new output names `apart`, `paired`, `unheld`, `freeze_read` — default yes

@@ -3,10 +3,11 @@
 title: 'shawarma round 13: open wording points and questions left by round 12'
 status: todo
 type: task
+priority: normal
 tags:
     - shawarma
 created_at: 2026-12-15T08:07:15Z
-updated_at: 2026-12-15T08:07:15Z
+updated_at: 2026-12-24T11:36:57Z
 ---
 
 Round 12 (skill 0.12.0) left these for the next retro. None is adopted. Each needs a case and a ruling, as usual.
@@ -209,3 +210,8 @@ The replay with the 0.12.0 checkers over this repository's 15 merged records lea
 - "Took the recommendation", on records written before 0.12: a chosen letter written as `**a**`, in backticks or as `Option A:` is not read. Such a pair is read as a ruling, and M1 or F10 fails on a record written before 0.12.
 - `check_pr.py` P14 cannot see a Markdown file under the plans folder that a gate reads without naming it. A later commit of such a file leaves the reading fresh.
 - `replay_checkers.py`: its folder guards do not see a parent repository whose git folder is not named `.git`, and do not read access-control lists.
+
+
+## From the plan of skills-y3v0 (the replay script's five limits), 2026-12-24
+
+If that ticket ships as sketched, the retro script's replay prompt is out of date on three points. It says a trivial note is read from "the ticket file"; it can also be a note in the plan folder. It does not say what to do with the pull requests the script lists apart (their first line names no plan ending), nor with the count of trivial notes not found. The lane should report both lists.

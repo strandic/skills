@@ -1,0 +1,917 @@
+diff --git a/skills/shawarma/replay_checkers.md b/skills/shawarma/replay_checkers.md
+index b2281a4..02afe0b 100644
+--- a/skills/shawarma/replay_checkers.md
++++ b/skills/shawarma/replay_checkers.md
+@@ -80,17 +80,47 @@ replay_checkers.py <repo> <skill dir> <scratch dir> <out.json> <pr> [<pr> ...]
+ - The pull request data: number, title, body, head commit, branch name, merge commit and merge
+   date. By default it comes from `gh pr view`. `--pr-data FILE` takes a JSON file with the same
+   fields instead, a list of objects or one object, so that no network is needed.
+-- The ticket id: the `ticket` named on the body's first line. Without one, an id in the title or
+-  the branch name that a ticket file (`<id>--<name>.md`) or a plan folder names.
++- The body's first line: the first line that is not blank, HTML comments left out, as
++  `check_pr.py` P1 reads it. It names a plan ending when it opens with `Plan ending` or
++  `Trivial note`, when it names a brief or a plan and a commit, or when it names a brief's file
++  (``brief `<folder>/plan.md` ``). A pull request whose first line names none is listed apart (see
++  below). Known limit: like P1, this accepts a sentence that holds the word plan or brief and a
++  commit id, such as a release note.
++- The ticket id: the `ticket` named on the body's first line, in backticks, or without them when a
++  file or folder holds that id. Without one, an id in the title or
++  the branch name that a ticket file (`<id>--<name>.md`) or a plan folder names. Without one, a
++  word of four characters that ends a ticket file's id. An id is
++  compared with file and folder names with letter case ignored. When two names differ only in
++  case, the one written as the id comes first.
+ - The plan folder: the brief the body's first line names. Without one, a folder holding a
+   `plan.md` whose name holds the ticket id; one under `docs/plans/` comes first. The folder is
+   found anew at each commit read: the merge, the head and the freeze commit. A plan folder that
+   moved between two of them is still found at each.
+ - File paths are listed with `git ls-tree -z`, so a name with a non-ASCII letter is found as it
+   is written.
+-- A body whose first line says `trivial note` is a trivial note. It is read from the ticket file.
+-  A pull request with no plan folder and a ticket file is read as a trivial note too.
+-- The freeze commit: the first commit id on the body's first line.
++- A body whose first line says `trivial note` is a trivial note. It is read from the ticket file
++  when that file holds a `## Plan` heading outside a fenced block. Otherwise it is read from a
++  Markdown file headed `## Plan` or `## Plan (…` that lies directly in a folder whose name holds
++  the ticket id (the last folder by name, in it `note.md` first; never `decisions.md`). When there is none, the ticket file is
++  read as it is. A pull request with no plan folder whose first line names a plan ending and no
++  trivial note is read from the ticket file.
++- A trivial note found in neither place, such as one kept on a tracker, is not read. The table's
++  last lines count these notes and name their pull requests.
++- The freeze commit: the first commit id on the body's first line. When the repository holds
++  that commit and no whole brief (one with the headings of the nine numbered sections) is there,
++  the line names an earlier ending of the plan, such as a design or questions ending. The brief is
++  then read at the last commit that changed it
++  before the branch's first code commit, if the brief there is whole. The output names that
++  commit. A code commit changes a file that is not under `docs/` or `.beans/` and is no Markdown
++  file, as in `check_pr.py` P9. The branch starts at the merge base of the head and the merge
++  commit's first parent. When the head is itself the merge commit, or an ancestor of that parent,
++  the search starts at the commit the first line names. Code of another branch that lies between
++  that commit and the brief then ends the search, and the commit named is read.
++- The freeze reading does not take another run's folder of the same ticket: when the first line
++  names a brief that the head or the merge commit holds, another folder counts only when git shows
++  its brief renamed to that one. Git also calls it a rename when the older run's brief was deleted
++  since and at least half of its text is in the new one. When the first line names no brief, the first folder by name that
++  holds the ticket id is read, at every commit.
+ - Each copy holds every file of the plan folder, or the ticket file, written from the commit's
+   own contents. The plan folder holds `decisions.md` beside the brief, so the checkers read it.
+ - Only regular files are copied. When the plan folder or the ticket file holds a link or a
+@@ -121,9 +151,18 @@ When the pull request data names no head commit (`headRefOid` empty, null or mis
+ `head` reading is `not read` with the reason "the pull request data names no head commit". The
+ merge and freeze readings still run.
+ 
+-A trivial note is read the same three ways from the ticket file, with `--written-under X.Y`.
++A trivial note is read the same three ways from its file, with `--written-under X.Y`.
+ 
+-## The format version of a trivial note
++## A pull request listed apart
++
++A release or a records-only pull request may name a ticket in its title or its branch and be no
++run. When the body's first line names no plan ending and the ticket id found leads to a plan folder
++or a ticket file, the pull request has the kind `apart`. No checker reads it, so it counts
++as no refusal. The lines under the table count these pull requests and show what each is paired
++with. A run that was merged with no plan line is listed there too: read the list. When no plan
++folder and no ticket file is found, the kind is `none`.
++
++## The format version
+ 
+ A ticket names no format version. The script passes the skill version in force at the merge,
+ as X.Y. It takes the first of these that gives one.
+@@ -132,12 +171,20 @@ as X.Y. It takes the first of these that gives one.
+ 2. `CHANGELOG.md` two folders above the skill folder, when it exists.
+ 3. `.claude-plugin/plugin.json` at the merge commit.
+ 
++A brief names its version in its header, and the script then passes nothing. When the
++`check_pr.py` that runs reads no version there, the script passes the version in force on the day
++the brief was planned: the author date of the commit that the freeze reading uses. It takes that
++version from the first or the second source only. The third is the host's own plugin file, which
++may be another plugin's. The header is read anew in each copy, and each reading's `command` shows
++the option it was given. The table shows the merge reading's, which the second pass uses too:
++`0.11 (CHANGELOG.md two folders above the skill, at the plan commit)`. A `check_pr.py` older
++than 0.10 cannot be asked, and gets nothing. With no freeze commit in
++the repository, or no release on or before that day, nothing is passed, and the brief is read as current.
++
+ A changelog gives the latest release dated on or before the merge date. A release heading holds
+ a version and a date: `## [0.11.1] - 2026-12-01`. When no source gives a version, the note is
+ read as current, with no `--written-under`. The output says which source was used.
+ 
+-A brief names its own format in its header. The script passes nothing for a brief.
+-
+ ## The second pass
+ 
+ The second pass runs the `check_pr.py` rules that need the repository. It clones the repository
+@@ -170,8 +217,7 @@ record, and the second pass skips it.
+   `error` and no readings.
+ - A file name that is not valid UTF-8 is not found. Such a plan folder or ticket file is not
+   read.
+-- A trivial note's ticket file is chosen once, from the paths at the merge and at the head taken
+-  together. A ticket file renamed between those two commits may therefore give `not read` at one
++- The file of a trivial note is chosen once, at the merge commit, else at the head. A ticket file renamed between those two commits may therefore give `not read` at one
+   of them.
+ 
+ ## Output
+@@ -179,11 +225,14 @@ record, and the second pass skips it.
+ The JSON file holds one object per pull request, in the order given.
+ 
+ - `record`: `#<n>`. `pr`, `title`, `head`, `merge` (full commit ids), `merged` (the date).
+-- `kind`: `brief`, `trivial`, or `none` when no record was read.
+-- `ticket`, and `folder` for a brief or `ticket_file` for a trivial note. `folder` is the plan
++- `kind`: `brief`, `trivial`, `apart` (see above), or `none` when no record was found.
++- `paired`: the plan folder or ticket file that the ticket id of an `apart` one leads to.
++- `unheld`: true for a trivial note that was not found.
++- `ticket`, and `folder` for a brief or `ticket_file` (the file read) for a trivial note. `folder` is the plan
+   folder at the merge commit, or at the head when the merge commit has none.
+-- `freeze`: the freeze commit.
+-- `written_under` and `version_source`, for a trivial note.
++- `freeze`: the commit the first line names. `freeze_read`: the commit read in its place, when it
++  is another one. The table's freeze cell then ends with `at <commit>`.
++- `written_under` and `version_source`, for a trivial note and for a brief that names no version.
+ - `verdict`: the merge reading's verdict. `decided_by`: `merge`.
+ - `readings`: `merge`, `head`, `freeze` and `repo`. Each holds `verdict`, `fails` (the number of
+   `FAIL` lines), `exit`, `command`, `out` (every line the checker printed) and `err`. A freeze
+@@ -191,7 +240,7 @@ The JSON file holds one object per pull request, in the order given.
+   verdict `not read` and a `why`.
+ - `error`: why a pull request has no readings (not merged, no data, a commit id that is no
+   commit id, a number that is no number, a title, body, merge date or branch name that is no
+-  text, a commit that cannot be fetched, no record found).
++  text, a commit that cannot be fetched, no record found, listed apart, a trivial note not found).
+ 
+ A verdict is `PASS`, the rule ids of the `FAIL` lines in order (`P4, M1`), `UNUSABLE` (exit 2),
+ `CRASH` (exit 3) or `not read`.
+@@ -203,7 +252,8 @@ each reading's verdict with its count of `FAIL` lines.
+ 
+ `--redact repo-<n>` is for a repository whose records may not be named. Each record is then
+ named `repo-<n>#<k>`, where k is its position in the list given. The JSON file and the table
+-hold only that name, the kind, the verdict of each reading as rule ids, and the counts. They hold
++hold only that name, the kind, the verdict of each reading as rule ids, the counts, and `unheld`.
++The lists under the table hold the names only. They hold
+ no title, ticket, folder, commit, path or checker line. Nothing is printed to stderr but a fatal
+ error, and that names no record.
+ 
+diff --git a/skills/shawarma/replay_checkers.py b/skills/shawarma/replay_checkers.py
+index 5073a03..983e62a 100644
+--- a/skills/shawarma/replay_checkers.py
++++ b/skills/shawarma/replay_checkers.py
+@@ -36,7 +36,15 @@ RULE_LINE = re.compile(r"FAIL ([A-Z]+\d+)\b")
+ RELEASE = re.compile(r"^#{1,3}\s+\[?v?(\d+)\.(\d+)(?:\.(\d+))?\]?\s*[-–—]\s*(\d{4}-\d{2}-\d{2})",
+                      re.M)
+ SHA = re.compile(r"(?<![0-9a-zA-Z])(?=[0-9a-f]*\d)([0-9a-f]{7,40})(?![0-9a-zA-Z])")
+-TICKET_ID = re.compile(r"\b([a-z][a-z0-9]{0,30}-[a-z0-9]{4})\b")
++TICKET_ID = re.compile(r"\b([a-z][a-z0-9]{0,30}-[a-z0-9]{4})\b", re.I)
++DOCS_PATH = re.compile(r"^(?:docs/|\.beans/)|\.md$")  # check_pr.py's P9: no code
++PLAN_NOTE = re.compile(r"^##[ \t]+Plan\b", re.M)  # the heading of a trivial note's plan ending
++NO_ENDING = "the body's first line names no plan ending"
++NO_NOTE = "no ticket file and no note in a plan folder found"
++FOLDER_NOTE = re.compile(r"^##[ \t]+Plan[ \t]*(?:\(|$)", re.M)  # not `## Plan B`
++# prints the format version check_pr.py reads from a brief's header, `None` when it reads none
++HEADER = ("import sys; sys.path.insert(0, sys.argv[1]); import check_pr; "
++          "print(check_pr.brief_records(open(sys.argv[2], encoding='utf-8').read()).version)")
+ 
+ 
+ class Unusable(Exception):
+@@ -210,7 +218,8 @@ def release_version(text, day):
+ 
+ 
+ def format_version(opts, skill, store, merge, day):
+-    """(X.Y or None, where it was read): the skill version in force at the merge."""
++    """(X.Y or None, where it was read): the skill version in force on day. Without a merge
++    commit (a brief), plugin.json is not read: it is the host's own plugin, maybe another one."""
+     found = [(Path(opts["--changelog"]), "changelog given")] if "--changelog" in opts else []
+     default = Path(skill).resolve().parent.parent / "CHANGELOG.md"
+     if default.is_file():
+@@ -219,7 +228,7 @@ def format_version(opts, skill, store, merge, day):
+         ver = release_version(path.read_text(encoding="utf-8"), day)
+         if ver:
+             return ver, where
+-    text = store.show(merge, ".claude-plugin/plugin.json")
++    text = store.show(merge, ".claude-plugin/plugin.json") if merge else None
+     if text:
+         try:
+             ver = ".".join(str(json.loads(text)["version"]).split(".")[:2])
+@@ -230,49 +239,185 @@ def format_version(opts, skill, store, merge, day):
+     return None, "none"
+ 
+ 
++def names_no_version(skill, brief):
++    """True when the check_pr.py that runs reads no version from the header of this brief. False
++    when it cannot be asked: the brief is then read as its checker reads it. Run with -I, so that
++    no module is taken from the current folder, which may be the repository read."""
++    try:
++        rc, out, _ = run([sys.executable, "-I", "-B", "-c", HEADER, str(skill), str(brief)],
++                         timeout=TIMEOUT)
++    except subprocess.TimeoutExpired:
++        return False
++    return rc == 0 and out.strip() == "None"
++
++
++def first_line(body):
++    """The first line that is not blank, HTML comments left out: the line check_pr.py's P1 reads."""
++    text = re.sub(r"<!--.*?-->", lambda m: "\n" * m.group(0).count("\n"), body, flags=re.S)
++    return next((x for x in text.splitlines() if x.strip()), "")
++
++
++def names_ending(first):
++    """True when a body's first line names a plan ending: it opens with `Plan ending` or
++    `Trivial note`, or names a brief or a plan and a commit (P1), or a brief's file. A ticket
++    alone is none: a pull request that only closes a ticket names it too."""
++    return bool(re.match(r"\W*(plan ending|trivial note)\b", first, re.I)
++                or (re.search(r"\b(brief|plan)\b", first, re.I)
++                    and re.search(r"\b[0-9a-f]{7,40}\b", first))
++                or re.search(r"\bbrief\s+`[^`]+/plan\.md`", first, re.I))
++
++
++def holds_id(name, ticket):
++    """True when a folder's name holds the ticket id as whole words, letter case ignored."""
++    return bool(re.search(rf"(^|-){re.escape(ticket)}(-|$)", name, re.I))
++
++
+ def find_ticket(pr, first, files):
+     """The run's ticket id: the body's first line (`ticket <id>`), else an id in the title or
+-    branch that a ticket file (`<id>--…`) or a plan folder names."""
+-    m = re.search(r"\bticket\s+`([^`\s]+)`", first)
++    branch that a ticket file (`<id>--…`) or a plan folder names, letter case ignored."""
++    m = re.search(r"\bticket\s+`([^`\s]+)`", first, re.I)
+     if m:
+         return m.group(1)
++    # without backticks it may be any two words: it counts when a file or folder holds it
++    m = re.search(r"\bticket\s+([a-z][a-z0-9]*-[a-z0-9]+)(?![\w-])", first, re.I)
++    if m and (ticket_file(m.group(1), files) or folder_notes(m.group(1), files)):
++        return m.group(1)
+     text = f"{pr.get('title') or ''} {pr.get('headRefName') or ''}"
+     names = [p.rsplit("/", 1)[-1] for p in files]
+     ids = TICKET_ID.findall(text)
+     for i in ids:
+-        if any(n.startswith(f"{i}--") for n in names):
++        if any(n.lower().startswith(f"{i.lower()}--") for n in names):
++            return i
++    folders = [p.rsplit("/", 2)[-2] for p in files if p.endswith("/plan.md") and "/" in p
++               or p.startswith("docs/plans/") and p.endswith(".md")]
++    for i in ids:
++        if any(holds_id(f, i) for f in folders):
+             return i
+-    for tok in re.findall(r"\b([a-z0-9]{4})\b", text):
+-        hit = [n for n in names if re.match(rf"[a-z][a-z0-9]*-{tok}--", n)]
++    for tok in re.findall(r"\b([a-z0-9]{4})\b", text, re.I):
++        hit = [n for n in names if re.match(rf"[a-z][a-z0-9]*-{tok}--", n, re.I)]
+         if hit:
+             return hit[0].split("--")[0]
+-    folders = [p.rsplit("/", 2)[-2] for p in files if p.endswith("/plan.md") and "/" in p]
+-    return next((i for i in ids if any(re.search(rf"(^|-){re.escape(i)}(-|$)", f)
+-                                        for f in folders)), None)
++    return None
+ 
+ 
+ def find_folder(first, ticket, files):
+     """The plan folder: the brief the first line names, else the folder holding a plan.md whose
+-    name holds the ticket id (one under docs/plans first)."""
+-    m = re.search(r"\bbrief\s+`([^`]+/)plan\.md`", first)
++    name holds the ticket id, letter case ignored (one under docs/plans first, then one in the
++    ticket's own letter case)."""
++    m = re.search(r"\bbrief\s+`([^`]+/)plan\.md`", first, re.I)
+     if m and f"{m.group(1)}plan.md" in files:
+         return m.group(1).rstrip("/")
+     if not ticket:
+         return None
+     hits = sorted({p[:-len("/plan.md")] for p in files if p.endswith("/plan.md")
+-                   and re.search(rf"(^|-){re.escape(ticket)}(-|$)", p[:-8].rsplit("/", 1)[-1])},
+-                  key=lambda f: (not f.startswith("docs/plans/"), f))
++                   and holds_id(p[:-8].rsplit("/", 1)[-1], ticket)},
++                  key=lambda f: (not f.startswith("docs/plans/"), ticket not in f, f))
+     return hits[0] if hits else None
+ 
+ 
+ def ticket_file(ticket, files):
+     if not ticket:
+         return None
+-    hits = sorted(p for p in files if p.rsplit("/", 1)[-1].startswith(f"{ticket}--")
+-                  or p.rsplit("/", 1)[-1] == f"{ticket}.md")
++    low = ticket.lower()
++    hits = sorted((p for p in files if p.rsplit("/", 1)[-1].lower().startswith(f"{low}--")
++                   or p.rsplit("/", 1)[-1].lower() == f"{low}.md"),
++                  key=lambda p: (ticket not in p, p))
+     return hits[0] if hits else None
+ 
+ 
++def unfenced(text):
++    """The text without its fenced blocks. A fence is three or more backticks or tildes, closed by
++    a line of at least as many of the same; one that nothing closes fences nothing."""
++    lines, out, k = text.splitlines(), [], 0
++    while k < len(lines):
++        m = re.match(r" {0,3}(`{3,}(?=[^`]*$)|~{3,})", lines[k])
++        end = next((j for j in range(k + 1, len(lines)) if re.fullmatch(
++            rf" {{0,3}}{re.escape(m.group(1))}{re.escape(m.group(1)[0])}*\s*", lines[j])),
++            None) if m else None
++        if end is None:
++            out.append(lines[k])
++        k = k + 1 if end is None else end + 1
++    return "\n".join(out)
++
++
++def folder_notes(ticket, files):
++    """The Markdown files directly in a folder whose name holds the ticket id, decisions.md left
++    out: under docs/plans first, then the last folder by name (the latest date), and in it
++    `note.md` first."""
++    hits = [p for p in files if ticket and p.endswith(".md") and p.count("/")
++            and not p.endswith("/decisions.md") and holds_id(p.split("/")[-2], ticket)]
++    hits.sort(key=lambda p: (not p.endswith("/note.md"), p))
++    hits.sort(key=lambda p: p.rsplit("/", 1)[0], reverse=True)
++    return sorted(hits, key=lambda p: not p.startswith("docs/plans/"))
++
++
++def note_file(store, ref, ticket, trivial):
++    """The file that holds a trivial note at ref: the ticket file when it holds a `## Plan`
++    heading outside a fence; else, when the first line says `trivial note`, the first of
++    folder_notes with a heading `## Plan` or `## Plan (…`; else the ticket file as it is, else
++    None."""
++    files = store.paths(ref)
++    tfile = ticket_file(ticket, files)
++    if tfile and PLAN_NOTE.search(unfenced(store.show(ref, tfile) or "")):
++        return tfile
++    for p in folder_notes(ticket, files) if trivial else []:
++        if FOLDER_NOTE.search(unfenced(store.show(ref, p) or "")):
++            return p
++    return tfile
++
++
++def whole(store, ref, folder):
++    """True when the brief in folder at ref holds the nine numbered sections."""
++    text = store.show(ref, f"{folder}/plan.md") if ref and folder else None
++    return text is not None and all(re.search(rf"^## {n}\.", text, re.M) for n in range(1, 10))
++
++
++def run_folder(store, ref, first, ticket, tips):
++    """find_folder at ref, but None for the folder of another run. When the first line names a
++    brief that one of tips holds, another folder is the run's own only when git shows its brief
++    renamed to the one named."""
++    at = find_folder(first, ticket, store.paths(ref))
++    m = re.search(r"\bbrief\s+`([^`]+/plan\.md)`", first, re.I)
++    tip = next((t for t in tips if t and m and m.group(1) in store.paths(t)), None)
++    if not at or not tip or f"{at}/plan.md" == m.group(1):
++        return at
++    moved = store.git("diff", "-M", "--no-ext-diff", "--diff-filter=R", "--name-status", "-z",
++                      ref, tip)[1].split("\0")
++    return at if (f"{at}/plan.md", m.group(1)) in zip(moved, moved[1:]) else None
++
++
++def frozen_at(store, named, head, merge, first, ticket):
++    """(commit, plan folder) the freeze reading uses. It is the commit the first line names. When
++    that commit is held and no whole brief is there (a design or questions ending), it is the last
++    commit that changed the brief before the branch's first code commit, if that one holds a
++    whole brief."""
++    if not named:
++        return None, None
++    at = run_folder(store, named, first, ticket, (head, merge))
++    if whole(store, named, at) or not head:
++        return named, at
++    base = store.git("merge-base", f"{merge}^1", head)[1].strip()
++    if head in (merge, base):  # pushed as it is, or merged earlier: no start of a branch to read
++        base = named
++    if not base:
++        return named, at
++    last = head
++    for sha in store.git("rev-list", "--reverse", "--topo-order", "--no-merges",
++                         f"{base}..{head}")[1].split():
++        names = store.git("diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-z",
++                          sha)[1].split("\0")
++        if any(x and not DOCS_PATH.search(x) for x in names):
++            last = store.resolve(f"{sha}^1")
++            break
++    folder = run_folder(store, last, first, ticket, (head, merge))
++    if folder:
++        sha = store.git("log", "-1", "--format=%H", last, "--",
++                        f":(literal){folder}/plan.md")[1].strip()
++        if whole(store, sha, folder):
++            return sha, folder
++    return named, at
++
++
+ def first_pass(k, pr, opts, skill, store, scratch):
+     """The record of one pull request: its three readings from scratch copies. The plan folder
+     is found at each commit read: the merge, the head and the freeze commit. A head or merge id
+@@ -298,7 +443,7 @@ def first_pass(k, pr, opts, skill, store, scratch):
+         rec["error"] = "not merged"
+         return rec
+     body = pr.get("body") or ""
+-    first = body.splitlines()[0] if body else ""
++    first = first_line(body)
+     fz = SHA.search(first)
+     if not all(COMMIT_ID.fullmatch(s) for s in (head, merge) if s):
+         rec["error"] = "a commit id of the pull request is no commit id"
+@@ -316,11 +461,19 @@ def first_pass(k, pr, opts, skill, store, scratch):
+     files = list(dict.fromkeys(store.paths(merge) + store.paths(head)))
+     ticket = find_ticket(pr, first, files)
+     rec["ticket"] = ticket
+-    trivial = re.search(r"\btrivial note\b", first)
++    trivial = bool(re.search(r"\btrivial note\b", first, re.I))
++    if not names_ending(first):
++        found = (find_folder(first, ticket, files) or ticket_file(ticket, files)
++                 or next((p.rsplit("/", 1)[0] for p in folder_notes(ticket, files)), None))
++        rec["error"] = NO_ENDING if found else "no brief and no ticket file found"
++        if found:
++            rec.update(kind="apart", paired=found)
++        return rec
+     at = {} if trivial else {tag: find_folder(first, ticket, store.paths(ref))
+                              for tag, ref in (("merge", merge), ("head", head))}
+     folder = at.get("merge") or at.get("head")
+-    tfile = ticket_file(ticket, files)
++    tfile = None if folder else (
++        note_file(store, merge, ticket, trivial) or note_file(store, head, ticket, trivial))
+     d = Path(scratch) / f"rec{k}"
+     shutil.rmtree(d, ignore_errors=True)
+     d.mkdir(parents=True)
+@@ -328,6 +481,22 @@ def first_pass(k, pr, opts, skill, store, scratch):
+     rd = rec["readings"] = {}
+     if folder:
+         rec.update(kind="brief", folder=folder)
++        read, ff = frozen_at(store, freeze, head, merge, first, ticket)
++        if read != freeze:
++            rec["freeze_read"] = read
++        ver, where = None, "none"
++        if read:
++            day = store.git("show", "-s", "--format=%as", read)[1].strip()
++            ver, where = format_version(opts, skill, store, None, day)
++
++        def under(tag, brief):
++            """The option that gives a brief with no version the release of its plan commit."""
++            if not ver or not names_no_version(skill, brief):
++                return []
++            if tag == "merge":  # the version the table shows and the second pass uses
++                rec.update(written_under=ver, version_source=f"{where}, at the plan commit")
++            return ["--written-under", ver]
++
+         for tag, ref in (("merge", merge), ("head", head)):
+             dest, f = d / tag, at[tag]
+             if not ref:
+@@ -335,21 +504,22 @@ def first_pass(k, pr, opts, skill, store, scratch):
+                 continue
+             rd[tag] = (not_read("no brief at this commit") if not f else copied(
+                 store, ref, f, dest, "brief at this commit")) or checker(
+-                skill, "check_pr.py", [dest / f / "plan.md", d / "body.md"], d)
+-        ff = find_folder(first, ticket, store.paths(freeze)) if freeze else None
+-        if not freeze:
++                skill, "check_pr.py", [dest / f / "plan.md", d / "body.md",
++                                       *under(tag, dest / f / "plan.md")], d)
++        if not read:
+             rd["freeze"] = not_read("the first line names no commit held")
+         elif not ff:
+             rd["freeze"] = not_read("no brief at the freeze commit")
+-        elif miss := copied(store, freeze, ff, d / "freeze", "brief at the freeze commit"):
++        elif miss := copied(store, read, ff, d / "freeze", "brief at the freeze commit"):
+             rd["freeze"] = miss
+         else:
+             args = [d / "freeze" / ff / "plan.md"]
++            args += under("freeze", args[0])
+             rd["freeze"] = checker(skill, "freeze_check.py", args, d)
+             if any("F10 not checked" in x for x in rd["freeze"].get("out", [])
+                    + rd["freeze"].get("err", [])):
+-                tf = ticket_file(ticket, store.paths(freeze))
+-                if tf and not store.export(freeze, tf, d / "freeze"):
++                tf = ticket_file(ticket, store.paths(read))
++                if tf and not store.export(read, tf, d / "freeze"):
+                     rd["freeze"] = checker(skill, "freeze_check.py",
+                                            args + ["--ticket", d / "freeze" / tf], d)
+                     rd["freeze"]["ticket"] = True
+@@ -365,7 +535,7 @@ def first_pass(k, pr, opts, skill, store, scratch):
+                 continue
+             rd[tag] = copied(store, ref, tfile, dest, "ticket at this commit") or checker(
+                 skill, "check_pr.py", [dest / tfile, d / "body.md", *wu], d)
+-        tf = ticket_file(ticket, store.paths(freeze)) if freeze else None
++        tf = note_file(store, freeze, ticket, trivial) if freeze else None
+         if not freeze:
+             rd["freeze"] = not_read("the first line names no commit held")
+         elif not tf:
+@@ -374,6 +544,9 @@ def first_pass(k, pr, opts, skill, store, scratch):
+             rd["freeze"] = miss
+         else:
+             rd["freeze"] = checker(skill, "freeze_check.py", [d / "freeze" / tf, *wu], d)
++    elif trivial:
++        rec.update(kind="trivial", error=NO_NOTE, unheld=True)
++        del rec["readings"]
+     else:
+         rec["error"] = "no brief and no ticket file found"
+     rec["dir"] = str(d)
+@@ -431,6 +604,8 @@ def redacted(rec, label, k):
+     rd = rec.get("readings") or {}
+     out = {"record": f"{label}#{k}", "kind": rec["kind"],
+            "verdict": rd["merge"]["verdict"] if "merge" in rd else NOT_READ, "readings": {}}
++    if rec.get("unheld"):
++        out["unheld"] = True
+     for tag in READINGS:
+         if tag in rd:
+             out["readings"][tag] = {"verdict": rd[tag]["verdict"], "fails": rd[tag]["fails"]}
+@@ -456,14 +631,31 @@ def table(recs, redact):
+         row = [r["record"] if redact else f"#{r['pr']}", r["kind"]]
+         if not redact:
+             fmt = f"{r['written_under'] or 'current'} ({r['version_source']})" \
+-                if r["kind"] == "trivial" else "-"
++                if "version_source" in r else "-"
+             row += [str(r.get("ticket") or "-"), fmt]
+         row += [cell(rd, t) for t in READINGS]
++        if not redact and r.get("freeze_read"):
++            row[-2] += f" at {r['freeze_read'][:8]}"
+         if not redact and r.get("error"):
+             row[-1] += f"  [{r['error']}]"
+         rows.append(row)
+     w = [max(len(x[i]) for x in [cols] + rows) for i in range(len(cols))]
+-    return ["  ".join(x[i].ljust(w[i]) for i in range(len(cols))).rstrip() for x in [cols] + rows]
++    return ["  ".join(x[i].ljust(w[i]) for i in range(len(cols))).rstrip()
++            for x in [cols] + rows] + apart(recs)
++
++
++def apart(recs):
++    """The lines under the table: the pull requests listed apart, and the trivial notes not found,
++    each with its count."""
++    out = []
++    for head, hit in ((f"listed apart, {NO_ENDING}", [r for r in recs if r["kind"] == "apart"]),
++                      ("trivial notes not read, " + NO_NOTE,
++                       [r for r in recs if r["kind"] == "trivial" and r.get("unheld")])):
++        if hit:
++            out.append(f"{head}: {len(hit)}")
++            out += [f"  {r['record']}" + ("" if not r.get("paired") else
++                    f"  paired with {r['paired']} (ticket {r['ticket']})") for r in hit]
++    return out
+ 
+ 
+ def pr_data(numbers, opts, repo):
+diff --git a/skills/shawarma/test_checks.py b/skills/shawarma/test_checks.py
+index 8d1ee02..ab96d33 100644
+--- a/skills/shawarma/test_checks.py
++++ b/skills/shawarma/test_checks.py
+@@ -4147,6 +4147,378 @@ def wrapped(text, ver, shape="skill\ncoll soup {})"):
+     return out
+ 
+ 
++class ReplayLimits(unittest.TestCase):
++    """The five limits of replay_checkers.py met on another host's records (ticket skills-y3v0)."""
++
++    SCRIPT = ReplayScriptRound12.SCRIPT
++    first_line = ReplayScriptRound12.first_line
++    replay = ReplayScriptRound12.replay
++    direct = ReplayScriptRound12.direct
++    brief_repo = ReplayScriptRound12.brief_repo
++    trivial_repo = ReplayScriptRound12.trivial_repo
++    LOG = "# Changes\n\n## [0.12.0] - 2026-10-19\n\n## [0.11.0] - 2026-10-01\n"
++
++    def body_of(self, d, pr):
++        body = d / "body.md"
++        body.write_text(pr["body"], encoding="utf-8")
++        return body
++
++    def branch(self, d, steps, folder=R12_FOLDER, name="soup-1", ticket="soup-1", first=0,
++               kind="brief commit"):
++        """main: base; branch `name`: one commit per (subject, files) of steps, a day apart; then
++        its merge. The body's first line names the commit of steps[first]."""
++        repo = new_repo(d / "repo")
++        commit(repo, "base", "2026-10-17T09:00:00", {"pot.py": "x = 1\n"})
++        git(repo, "checkout", "-q", "-b", name)
++        ids = []
++        for k, (subject, files) in enumerate(steps):
++            commit(repo, subject, f"2026-10-{18 + k}T09:00:00", files)
++            ids.append(git(repo, "rev-parse", "HEAD"))
++        git(repo, "checkout", "-q", "main")
++        merge(repo, name, "2026-10-28T09:00:00")
++        body = R12_BODY.replace(R12_BODY.splitlines()[0],
++                                self.first_line(kind, ids[first], ticket, folder))
++        return repo, ids, {"number": 7, "title": "the lid closes on a boil", "body": body,
++                           "headRefOid": ids[-1], "headRefName": name,
++                           "mergeCommit": {"oid": git(repo, "rev-parse", "HEAD")},
++                           "mergedAt": "2026-10-28T09:00:00Z"}
++
++    # limit 1
++    def test_a_brief_with_no_version_is_read_under_the_release_of_its_plan_commit(self):
++        old = "2026-10-19 | D7 DEFAULT | a wooden spoon | it stirs\n"  # no risk field: 0.11's form
++        with tmp() as d:
++            d = Path(d)
++            log = d / "CHANGES.md"
++            log.write_text(self.LOG, encoding="utf-8")
++            plan = R12_BRIEF.replace(" (a model; skill 0.11.1)", "")
++            files = {f"{R12_FOLDER}/plan.md": plan,
++                     f"{R12_FOLDER}/decisions.md": GOOD_DECISIONS + old}
++            repo, _ids, pr = self.branch(d, [("plan(soup-1): the brief", files),
++                                             ("fix: the lid closes", {"pot.py": "x = 2\n"})])
++            brief, body = repo / R12_FOLDER / "plan.md", self.body_of(d, pr)
++            r, out = self.replay(d, repo, pr, "--changelog", log)
++            rd = out[0]["readings"]
++            # planned under 0.11, merged under 0.12
++            self.assertEqual((out[0].get("written_under"), out[0].get("version_source")),
++                             ("0.11", "changelog given, at the plan commit"))
++            self.assertIn("0.11 (changelog given, at the plan commit)", r.stdout)
++            want = self.direct("check_pr.py", brief, body, "--written-under", "0.11")
++            self.assertNotEqual(want, self.direct("check_pr.py", brief, body))
++            self.assertEqual((rd["merge"]["out"], rd["head"]["out"]), (want, want))
++            self.assertEqual(rd["freeze"]["out"], self.direct(
++                "freeze_check.py", brief, "--written-under", "0.11"))
++            for tag in ("freeze", "repo"):
++                self.assertEqual(rd[tag]["command"][-2:], ["--written-under", "0.11"], tag)
++            # the host's own plugin.json gives a brief no version
++            commit(repo, "chore: a plugin", "2026-10-29T09:00:00",
++                   {".claude-plugin/plugin.json": json.dumps({"version": "0.2.0"})})
++            pr["mergeCommit"] = {"oid": git(repo, "rev-parse", "HEAD")}
++            skill = d / "a" / "b" / "shawarma"
++            shutil.copytree(HERE, skill, ignore=shutil.ignore_patterns("__pycache__"))
++            _, out = self.replay(d, repo, pr, "--no-second-pass", skill=skill, name="host")
++            self.assertNotIn("written_under", out[0])
++
++    def test_a_brief_that_names_its_version_is_given_none(self):
++        with tmp() as d:
++            d = Path(d)
++            log = d / "CHANGES.md"
++            log.write_text(self.LOG.replace("0.11.0", "0.8.0"), encoding="utf-8")
++            repo, pr = self.brief_repo(d)
++            _, out = self.replay(d, repo, pr, "--changelog", log)
++            self.assertNotIn("written_under", out[0])
++            for tag, got in out[0]["readings"].items():
++                self.assertNotIn("--written-under", got["command"], tag)
++
++    def test_the_version_of_one_copy_is_not_given_to_another(self):
++        # the brief names its version only after the freeze: the merge and second-pass readings
++        # take the header's, the freeze reading the release of the plan commit
++        plan = f"{R12_FOLDER}/plan.md"
++        with tmp() as d:
++            d = Path(d)
++            log = d / "CHANGES.md"
++            log.write_text("## [0.9.0] - 2026-10-01\n", encoding="utf-8")
++            repo, _ids, pr = self.branch(d, [
++                ("plan(soup-1): the brief",
++                 {plan: R12_BRIEF.replace(" (a model; skill 0.11.1)", "")}),
++                ("fix: the lid closes", {"pot.py": "x = 2\n", plan: R12_BRIEF})])
++            _, out = self.replay(d, repo, pr, "--changelog", log)
++            self.assertNotIn("written_under", out[0])
++            self.assertEqual({t: "--written-under" in v["command"]
++                              for t, v in out[0]["readings"].items()},
++                             {"merge": False, "head": False, "freeze": True, "repo": False})
++
++    def test_the_version_probe_runs_no_code_of_the_current_folder(self):
++        rp = load("replay_checkers")
++        with tmp() as d:
++            d = Path(d)
++            brief = d / "brief.md"
++            brief.write_text(R12_BRIEF.replace(" (a model; skill 0.11.1)", ""), encoding="utf-8")
++            for name in ("shlex", "signal", "token", "check_pr"):
++                (d / f"{name}.py").write_text("open('RAN', 'w').close()\n", encoding="utf-8")
++            here = os.getcwd()
++            os.chdir(d)
++            try:
++                self.assertTrue(rp.names_no_version(HERE, brief))
++                self.assertFalse((d / "RAN").exists())
++                rp.TIMEOUT = 0.001  # one slow header does not stop the replay
++                self.assertFalse(rp.names_no_version(HERE, brief))
++            finally:
++                os.chdir(here)
++
++    # limit 2
++    def test_a_first_line_that_names_an_earlier_ending_reads_the_brief_before_the_code(self):
++        design = R12_BRIEF[:R12_BRIEF.index("## 5.")]
++        plan = f"{R12_FOLDER}/plan.md"
++        for name, early in (("four sections", {plan: design}), ("no section", {plan: "# soup\n"}),
++                            ("no brief", {f"{R12_FOLDER}/asks.md": "Which lid?\n"})):
++            with self.subTest(name), tmp() as d:
++                d = Path(d)
++                repo, ids, pr = self.branch(d, [
++                    ("plan(soup-1): design ending", early),
++                    ("plan(soup-1): the brief", {plan: R12_BRIEF}),
++                    ("fix: the lid closes", {"pot.py": "x = 2\n"}),
++                    ("plan(soup-1): §9 D2", {plan: R12_BRIEF.replace(R12_D1, R12_D1 + R12_D2)})])
++                r, out = self.replay(d, repo, pr, "--no-second-pass")
++                frozen = d / "frozen.md"
++                frozen.write_text(R12_BRIEF, encoding="utf-8")
++                self.assertEqual(out[0]["readings"]["freeze"].get("out"),
++                                 self.direct("freeze_check.py", frozen))
++                self.assertEqual((out[0]["freeze"], out[0]["freeze_read"]), (ids[0], ids[1]))
++                self.assertIn(f"at {ids[1][:8]}", r.stdout)
++                # the branch pushed as it is: its head is the merge commit
++                if name != "no brief":
++                    _, out = self.replay(d, repo, dict(pr, mergeCommit={"oid": ids[-1]}),
++                                         "--no-second-pass", name="pushed")
++                    self.assertEqual(out[0].get("freeze_read"), ids[1])
++
++    def test_the_start_of_a_branch_merged_earlier_is_the_commit_named(self):
++        plan = f"{R12_FOLDER}/plan.md"
++        with tmp() as d:
++            d = Path(d)
++            repo, ids, pr = self.branch(d, [
++                ("plan(soup-1): design ending", {plan: R12_BRIEF[:R12_BRIEF.index("## 5.")]}),
++                ("plan(soup-1): the brief", {plan: R12_BRIEF}),
++                ("fix: the lid closes", {"pot.py": "x = 2\n"}),
++                ("plan(soup-1): §9 D2", {plan: R12_BRIEF.replace(R12_D1, R12_D1 + R12_D2)})])
++            commit(repo, "docs: a shelf", "2026-10-29T09:00:00", {"shelf.md": "lid\n"})
++            pr["mergeCommit"] = {"oid": git(repo, "rev-parse", "HEAD")}
++            _, out = self.replay(d, repo, pr, "--no-second-pass")
++            self.assertEqual(out[0].get("freeze_read"), ids[1])
++
++    def test_the_freeze_never_reads_the_brief_of_another_run(self):
++        old = "docs/plans/2026-10-01-soup-1-old"
++        with tmp() as d:
++            d = Path(d)
++            repo, ids, pr = self.branch(d, [
++                ("plan(soup-1): questions ending", {f"{old}/plan.md": R12_BRIEF + "\nAn older run.\n"}),
++                ("plan(soup-1): the brief", {f"{R12_FOLDER}/plan.md": R12_BRIEF}),
++                ("fix: the lid closes", {"pot.py": "x = 2\n"})])
++            _, out = self.replay(d, repo, pr, "--no-second-pass")
++            self.assertEqual(out[0].get("freeze_read"), ids[1])
++            _, out = self.replay(d, repo, dict(pr, headRefOid=None),
++                                 "--no-second-pass", name="nohead")
++            self.assertEqual(out[0]["readings"]["freeze"]["verdict"], "not read")
++            # the old folder archived since is no rename to the folder named
++            (repo / "docs/plans/done").mkdir()
++            git(repo, "mv", old, "docs/plans/done/2026-10-01-soup-1-old")
++            commit(repo, "docs: archive", "2026-10-29T09:00:00")
++            top = git(repo, "rev-parse", "HEAD")
++            _, out = self.replay(d, repo, dict(pr, headRefOid=top, mergeCommit={"oid": top}),
++                                 "--no-second-pass", name="old")
++            self.assertEqual(out[0].get("freeze_read"), ids[1])
++
++    def test_a_brief_renamed_since_the_commit_named_is_read_there(self):
++        old = "docs/plans/2026-10-01-soup-1-pot"
++        with tmp() as d:
++            d = Path(d)
++            repo, _ids, pr = self.branch(d, [
++                ("plan(soup-1): the brief", {f"{old}/plan.md": R12_BRIEF}),
++                ("fix: the lid closes", {"pot.py": "x = 2\n"})])
++            (repo / R12_FOLDER).parent.mkdir(parents=True, exist_ok=True)
++            git(repo, "mv", old, R12_FOLDER)
++            commit(repo, "docs: a better name", "2026-10-29T09:00:00")
++            pr["mergeCommit"] = {"oid": git(repo, "rev-parse", "HEAD")}
++            _, out = self.replay(d, repo, pr, "--no-second-pass")
++            self.assertIn("out", out[0]["readings"]["freeze"])
++            self.assertNotIn("freeze_read", out[0])
++
++    def test_a_commit_the_repository_does_not_hold_is_not_replaced(self):
++        with tmp() as d:
++            d = Path(d)
++            repo, ids, pr = self.branch(d, [
++                ("plan(soup-1): the brief", {f"{R12_FOLDER}/plan.md": R12_BRIEF}),
++                ("fix: the lid closes", {"pot.py": "x = 2\n"})])
++            pr["body"] = pr["body"].replace(ids[0][:7], "0" * 6 + "1")
++            _, out = self.replay(d, repo, pr, "--no-second-pass")
++            self.assertEqual(out[0]["readings"]["freeze"]["verdict"], "not read")
++            self.assertNotIn("freeze_read", out[0])
++
++    def test_a_whole_brief_at_the_commit_named_is_the_one_read(self):
++        # a §9 row added before the branch's first code commit is no freeze
++        plan = f"{R12_FOLDER}/plan.md"
++        with tmp() as d:
++            d = Path(d)
++            repo, ids, pr = self.branch(d, [
++                ("plan(soup-1): the brief", {plan: R12_BRIEF}),
++                ("plan(soup-1): §9 D2", {plan: R12_BRIEF.replace(R12_D1, R12_D1 + R12_D2)}),
++                ("fix: the lid closes", {"pot.py": "x = 2\n"})])
++            _, out = self.replay(d, repo, pr, "--no-second-pass")
++            self.assertNotIn("freeze_read", out[0])
++            self.assertEqual((d / "out-scratch" / "rec1" / "freeze" / plan)
++                             .read_text(encoding="utf-8"), R12_BRIEF)
++
++    def test_with_no_whole_brief_before_the_code_the_commit_named_is_read(self):
++        plan = f"{R12_FOLDER}/plan.md"
++        with tmp() as d:
++            d = Path(d)
++            repo, _ids, pr = self.branch(d, [
++                ("plan(soup-1): design ending", {plan: R12_BRIEF[:R12_BRIEF.index("## 4.")]}),
++                ("plan(soup-1): questions ending", {plan: R12_BRIEF[:R12_BRIEF.index("## 5.")]}),
++                ("fix: the lid closes", {"pot.py": "x = 2\n"}),
++                ("plan(soup-1): the brief", {plan: R12_BRIEF})])
++            _, out = self.replay(d, repo, pr, "--no-second-pass")
++            self.assertNotIn("freeze_read", out[0])
++            self.assertIn("F1", out[0]["readings"]["freeze"]["verdict"])
++
++    # limit 3
++    def test_a_pull_request_that_names_no_plan_ending_is_listed_apart(self):
++        with tmp() as d:
++            d = Path(d)
++            repo, pr = self.brief_repo(d)
++            pr.update(title="release 1.4 (soup-lids and two more)", body="Release 1.4.\n",
++                      headRefName="fix/soup-lids")
++            (repo / "docs/plans/2026-10-20-soup-lids").mkdir()
++            commit(repo, "docs: a plan", "2026-10-21T09:00:00",
++                   {"docs/plans/2026-10-20-soup-lids/plan.md": R12_BRIEF})
++            pr["mergeCommit"] = {"oid": git(repo, "rev-parse", "HEAD")}
++            r, out = self.replay(d, repo, pr)
++            self.assertEqual((out[0]["kind"], out[0].get("paired")),
++                             ("apart", "docs/plans/2026-10-20-soup-lids"))
++            self.assertNotIn("readings", out[0])
++            self.assertNotIn("verdict", out[0])
++            self.assertEqual(r.stdout.splitlines()[-2:], [
++                "listed apart, the body's first line names no plan ending: 1",
++                "  #7  paired with docs/plans/2026-10-20-soup-lids (ticket soup-lids)"])
++            # a pull request that only closes the ticket is no run either
++            _, out = self.replay(d, repo, dict(pr, body="Closes ticket `soup-lids`.\n"), name="c")
++            self.assertEqual(out[0]["kind"], "apart")
++            r, out = self.replay(d, repo, pr, "--redact", "repo-2", name="red")
++            self.assertEqual(r.stdout.splitlines()[-1], "  repo-2#1")
++            text = (d / "red.json").read_text(encoding="utf-8") + r.stdout + r.stderr
++            for word in ("soup", "lids", "docs", "#7"):
++                self.assertNotIn(word, text)
++
++    def test_a_run_is_not_listed_apart_for_the_form_of_its_first_line(self):
++        with tmp() as d:
++            d = Path(d)
++            repo, pr = self.brief_repo(d)
++            line, rest = pr["body"].split("\n", 1)
++            for k, first in enumerate((f"\n{line}", f"<!-- the first line\nlinks it -->\n{line}",
++                                       f"The lid closes, see brief `{R12_FOLDER}/plan.md`.")):
++                with self.subTest(first=first):
++                    _, out = self.replay(d, repo, dict(pr, body=f"{first}\n{rest}"),
++                                         "--no-second-pass", name=f"o{k}")
++                    self.assertEqual(out[0]["kind"], "brief")
++                    self.assertIn("out", out[0]["readings"]["merge"])
++
++    # limit 4
++    def test_a_trivial_note_kept_in_a_plan_folder_is_read(self):
++        with tmp() as d:
++            d = Path(d)
++            folder = "docs/plans/2026-01-03-t-0001-parser"
++            repo, pr = self.trivial_repo(d, ticket_file=f"{folder}/note.md")
++            log = d / "CHANGES.md"
++            log.write_text("## [0.10.0] - 2026-01-02\n", encoding="utf-8")
++            _, out = self.replay(d, repo, pr, "--changelog", log)
++            self.assertEqual((out[0]["kind"], out[0].get("ticket_file")),
++                             ("trivial", f"{folder}/note.md"))
++            note, rd = repo / folder / "note.md", out[0]["readings"]
++            self.assertEqual(rd["merge"]["out"], self.direct(
++                "check_pr.py", note, self.body_of(d, pr), "--written-under", "0.10"))
++            self.assertEqual(rd["freeze"]["out"], self.direct(
++                "freeze_check.py", note, "--written-under", "0.10"))
++            self.assertNotEqual(rd["repo"]["verdict"], "not read")
++            # other files of the folder do not hide note.md, nor does a heading in a fence
++            commit(repo, "docs: more files", "2026-01-05T10:00:00",
++                   {f"{folder}/design.md": "## Plan (later)\n", f"{folder}/decisions.md": "## Plan\n"})
++            pr["mergeCommit"] = {"oid": git(repo, "rev-parse", "HEAD")}
++            _, out = self.replay(d, repo, pr, "--no-second-pass", name="more")
++            self.assertEqual(out[0]["ticket_file"], f"{folder}/note.md")
++            git(repo, "rm", "-q", f"{folder}/design.md")
++            # a later run of the ticket has its own folder
++            later = "docs/plans/2026-01-05-t-0001-again/note.md"
++            commit(repo, "beans: t-0001 again", "2026-01-05T11:00:00", {later: TICKET})
++            _, out = self.replay(d, repo, dict(pr, mergeCommit={"oid": git(
++                repo, "rev-parse", "HEAD")}), "--no-second-pass", name="again")
++            self.assertEqual(out[0]["ticket_file"], later)
++            git(repo, "rm", "-q", later)
++            # without a note, `## Plan B` and a fenced heading are none
++            commit(repo, "docs: no note", "2026-01-05T12:00:00", {
++                f"{folder}/note.md": "~~~\n## Plan\n~~~\n", f"{folder}/other.md": "## Plan B\n"})
++            _, out = self.replay(d, repo, dict(pr, mergeCommit={"oid": git(
++                repo, "rev-parse", "HEAD")}, headRefOid=None), "--no-second-pass", name="none")
++            self.assertTrue(out[0].get("unheld"))
++            commit(repo, "docs: the note", "2026-01-05T13:00:00", {f"{folder}/note.md": TICKET})
++            pr["mergeCommit"] = {"oid": git(repo, "rev-parse", "HEAD")}
++            # with no plan line, the pull request is paired with the folder and listed apart
++            _, out = self.replay(d, repo, dict(pr, body="The parser.\n"), name="apart")
++            self.assertEqual((out[0]["kind"], out[0].get("paired")),
++                             ("apart", folder))
++            # a ticket file with no plan note does not hide it; one that holds a note comes first
++            for text, want in (("# t-0001\n\n```\n## Plan\n```\n", f"{folder}/note.md"), (TICKET, R12_TICKET_FILE)):
++                commit(repo, "beans: t-0001", "2026-01-06T09:00:00", {R12_TICKET_FILE: text})
++                pr["mergeCommit"] = {"oid": git(repo, "rev-parse", "HEAD")}
++                _, out = self.replay(d, repo, pr, "--no-second-pass", name="two")
++                self.assertEqual(out[0]["ticket_file"], want)
++
++    def test_a_trivial_note_the_repository_does_not_hold_is_counted_as_not_read(self):
++        with tmp() as d:
++            d = Path(d)
++            repo, pr = self.trivial_repo(d, ticket_file="notes/other.md")
++            line = "trivial notes not read, no ticket file and no note in a plan folder found: 1"
++            r, out = self.replay(d, repo, pr)
++            self.assertEqual((out[0]["kind"], out[0].get("unheld")), ("trivial", True))
++            self.assertNotIn("readings", out[0])
++            self.assertEqual(r.stdout.splitlines()[-2:], [line, "  #7"])
++            r, out = self.replay(d, repo, pr, "--redact", "repo-2", name="red")
++            self.assertEqual((out[0]["verdict"], out[0]["unheld"]), ("not read", True))
++            self.assertEqual(r.stdout.splitlines()[-2:], [line, "  repo-2#1"])
++
++    # limit 5
++    def test_a_ticket_id_is_paired_whatever_its_letter_case(self):
++        up = "docs/plans/2026-10-18-SOUP-CD34-pan"
++        steps = [("plan(soup-cd34): the brief", {f"{up}/plan.md": R12_BRIEF}),
++                 ("fix: the lid closes", {"pot.py": "x = 2\n"})]
++        with tmp() as d:
++            d = Path(d)
++            repo, _ids, pr = self.branch(d, steps, folder=None, name="soup-cd34-pan",
++                                         ticket="soup-cd34")
++            _, out = self.replay(d, repo, pr, "--no-second-pass")
++            self.assertEqual((out[0]["kind"], out[0].get("folder")), ("brief", up))
++            # with no plan line, the pull request is paired and listed apart
++            _, out = self.replay(d, repo, dict(pr, body="The pan.\n"), name="no")
++            self.assertEqual((out[0]["kind"], out[0].get("paired")), ("apart", up))
++        with tmp() as d:
++            d = Path(d)
++            repo, pr = self.trivial_repo(d, ticket_file=".beans/T-0001--the-parser.md")
++            _, out = self.replay(d, repo, pr, "--no-second-pass")
++            self.assertEqual((out[0]["kind"], out[0].get("ticket_file")),
++                             ("trivial", ".beans/T-0001--the-parser.md"))
++            # a ticket named without backticks, and an id shortened to its last four characters
++            first, rest = pr["body"].split("\n", 1)
++            for k, (line, title) in enumerate(((first.replace("`", ""), "the parser (soup-ab12)"),
++                                               (first.split(" · ")[0], "the parser (0001)"))):
++                _, out = self.replay(d, repo, dict(pr, title=title, headRefName="fix",
++                                                   body=f"{line}\n{rest}"),
++                                     "--no-second-pass", name=f"n{k}")
++                self.assertEqual(out[0].get("ticket_file"), ".beans/T-0001--the-parser.md")
++            # two words after `ticket`, or the start of a longer id, are no ticket
++            rp = load("replay_checkers")
++            for words in ("ticket follow-up", "ticket t-0001-bb22"):
++                self.assertEqual(rp.find_ticket({"title": "soup-ab12"}, f"Plan ending: {words}", [
++                    ".beans/t-0001--x.md", ".beans/soup-ab12--x.md"]), "soup-ab12")
++
++
+ class WrappedHeader(unittest.TestCase):
+     maxDiff = None
+     HEAD = "Ticket `soup-1` · planned 2026-10-18 (a model; {}) at base `1a2b3c4 chore: base`"
