@@ -101,3 +101,27 @@ Facts, from eight made-up cases run on 2026-12-16 with the 0.11.1 checker and wi
 - No step of a run and no checker reads a §5 rule after the merge. P16, the rule on commits after the merge, even refuses a commit that touches the brief's §9 then.
 
 What the ticket still asks for: a state of its own for a gate that a ruling or its settle clause puts after the merge, apart from PASS and FAIL, and a place where the reading taken after the merge is recorded. The proposal of the owner's other repositories on the same class is on the ticket "shawarma round 13: open wording points and questions left by round 12".
+
+## Design interview (2026-12-24)
+
+Plan paused: 1 question. Triage: not settled. The ticket lists options and holds no ruling.
+
+The two errors. A false PENDING lets an unread gate through as if it were allowed to wait. A false FAIL teaches people to ignore the checker. The first corrupts the record, so the rule must never err that way.
+
+**Q1. What may put a gate's reading after the merge?** A: a ruling of the owner in the brief's §9, only. B: a ruling, or the rule's own settle clause. C: as A, and `freeze_check.py` refuses a brief whose settle clause says "after the merge" with no such ruling.
+
+Readings, from `spike/mk.py` (makes a patched copy of the skill per option) and `spike/cases.py` (12 made-up cases) in the plan folder, on commit d465ba9, `python3 -B spike/cases.py <skill copy>`:
+
+| case | today | A | B | C |
+|---|---|---|---|---|
+| settle clause says after the merge, no ruling | FAIL | FAIL | PENDING | FAIL, and FAIL at the freeze |
+| a ruling quotes the cell | PASS, nothing said | PENDING | PENDING | PENDING |
+| neither | FAIL | FAIL | FAIL | FAIL |
+| a default row, not a ruling | FAIL | FAIL | FAIL | FAIL |
+| settle clause "before the PR and again after the merge" | FAIL | FAIL | PENDING (wrong) | FAIL, and FAIL at the freeze |
+| settle clause "never after the merge" | FAIL | FAIL | PENDING (wrong) | FAIL, and FAIL at the freeze (wrong reason) |
+| ruled, merged (`--merged`), still unread | PASS, nothing said | FAIL | FAIL | FAIL |
+
+- `test_checks.py` on each patched copy: `Ran 279 tests`, `OK`, for A, B and C.
+- `replay_checkers.py` over pull requests 15, 17 to 24, 26 and 27: the verdicts of today, A and B are the same. No record there has a gate that waits for the merge, so this replay shows no harm and cannot show a benefit.
+- C asks for a §9 row before `run`, while the brief template says §9 is appended to after `run`. It would need the skill's text, so it belongs to the round-13 ticket (skills-agm2).
